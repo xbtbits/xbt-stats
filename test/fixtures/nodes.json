@@ -16,7 +16,8 @@
  },
  "maxHeight": 976603,
  "softFork": {
-  "name": "Coinbase lock (45-day)",
+  "name": "180-day rolling coinbase maturity",
+  "short": "180-day maturity",
   "startHeight": 973440,
   "endHeight": 979920,
   "enforcing": 816,

@@ -99,6 +99,21 @@ function syncCounts(h, label) {
 
 const total = (s) => s.tip + s.near + s.day + s.behind;
 
+// The rule the census measures "enforcing" against, e.g. { name: '180-day rolling coinbase
+// maturity', short: '180-day maturity' }. It changes when the network moves to a new rule,
+// so it is read from the census, never hard-coded. Missing or odd: a generic name.
+const POLICY_FALLBACK = 'Coinbase lock';
+const POLICY_MAX = 80;
+function policyText(value) {
+  if (typeof value !== 'string') return null;
+  const s = hideAddresses(value).replace(/\s+/g, ' ').trim().slice(0, POLICY_MAX);
+  return s || null;
+}
+function parsePolicy(p) {
+  const name = policyText(p?.name);
+  return { name: name ?? POLICY_FALLBACK, short: policyText(p?.short) ?? name ?? POLICY_FALLBACK };
+}
+
 // Only the four count/criterion fields; never anything else from this file.
 function parseStable(s) {
   const window = s?.criterion?.window;
@@ -132,7 +147,7 @@ export async function fetchNodes(fetchFn) {
     stable: await stable,
     maxHeight: nonNeg(data.max_height, 'max_height'),
     softFork: {
-      name: 'Coinbase lock (45-day)',
+      ...parsePolicy(data.policy),
       startHeight: nonNeg(data.activation_height, 'activation_height'),
       endHeight: nonNeg(data.activation_end_height, 'activation_end_height'),
       enforcing: total(syncCounts(byEnforcement?.enforcing, 'enforcing')),

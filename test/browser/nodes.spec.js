@@ -35,6 +35,8 @@ test('renders counters, sync, soft fork and versions from /api/nodes', async ({ 
   await expect(page.locator('#fork-progress i').first()).toHaveClass('on');
 
   await expect(page.locator('#h-fork')).toHaveText('Coinbase lock soft fork');
+  await expect(page.locator('[data-k="fork.rule"]')).toHaveText('180-day maturity');
+  await expect(page.locator('[data-k="fork.rule"]')).toHaveAttribute('title', '180-day rolling coinbase maturity');
   await expect(page.locator('[data-k="fork.window"]')).toHaveText('973,440 → 979,920');
   await expect(page.locator('[data-k="fork.enforcing"]')).toHaveText('816 (84.8%)');
   await expect(page.locator('[data-k="fork.notEnforcing"]')).toHaveText('146');

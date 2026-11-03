@@ -41,6 +41,9 @@ function renderSync(sync) {
 
 function renderFork(n) {
   const sf = n.softFork;
+  setText('fork.rule', sf.short ?? sf.name ?? '—');
+  const rule = document.querySelector('[data-k="fork.rule"]');
+  if (sf.name && sf.name !== sf.short) rule.title = sf.name; else rule.removeAttribute('title');
   setText('fork.window', `${f.fmtInt(sf.startHeight)} → ${f.fmtInt(sf.endHeight)}`);
   const share = shareOf(sf.enforcing, n.reachable);
   setText('fork.enforcing', share == null ? f.fmtInt(sf.enforcing) : `${f.fmtInt(sf.enforcing)} (${pctText(share)})`);

@@ -98,7 +98,7 @@ test('fetchNodes builds the /api/nodes body from the three census files', async 
   assert.equal(body.responding, 1396);
   assert.deepEqual(body.stable, { count: 825, observed: 957, window: '1d', thresholdPct: 90 });
   assert.equal(body.maxHeight, 976603);
-  assert.deepEqual(body.softFork, { name: 'Coinbase lock (45-day)', startHeight: 973440, endHeight: 979920, enforcing: 816, notEnforcing: 146 });
+  assert.deepEqual(body.softFork, { name: '180-day rolling coinbase maturity', short: '180-day maturity', startHeight: 973440, endHeight: 979920, enforcing: 816, notEnforcing: 146 });
   assert.deepEqual(body.sync, { tip: 945, near: 14, day: 1, behind: 2 });
   assert.equal(body.versions.length, 13);
   assert.equal(body.history.length, 6);
@@ -138,4 +138,19 @@ test('stable window is a short plain label', async () => {
   stable.criterion.window = '<b>1d</b> and a very long label indeed';
   const body = await fetchNodes(fakeFetch(censusRoutes({ stable })));
   assert.equal(body.stable, null);
+});
+
+test('the soft-fork rule name comes from the census, with a generic fallback', async () => {
+  const build = async (policy) => {
+    const data = censusData();
+    if (policy === undefined) delete data.policy; else data.policy = policy;
+    const { name, short } = (await fetchNodes(fakeFetch(censusRoutes({ data })))).softFork;
+    return { name, short };
+  };
+  assert.deepEqual(await build(undefined), { name: 'Coinbase lock', short: 'Coinbase lock' });
+  assert.deepEqual(await build(null), { name: 'Coinbase lock', short: 'Coinbase lock' });
+  assert.deepEqual(await build({ name: 42, short: ['x'] }), { name: 'Coinbase lock', short: 'Coinbase lock' });
+  assert.deepEqual(await build({ name: '  365-day   maturity ' }), { name: '365-day maturity', short: '365-day maturity' });
+  assert.deepEqual(await build({ name: 'x'.repeat(200), short: 'y' }), { name: 'x'.repeat(80), short: 'y' });
+  assert.deepEqual(await build({ name: 'rule from 192.0.2.77', short: '' }), { name: 'rule from …', short: 'rule from …' });
 });

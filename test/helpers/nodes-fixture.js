@@ -29,6 +29,8 @@ export function censusData() {
     max_height: 976603,
     activation_height: 973440,
     activation_end_height: 979920,
+    policy: { id: 'maturity180', name: '180-day rolling coinbase maturity', short: '180-day maturity' },
+    next_policy: null,
     heights: { tip: 945, near: 14, day: 1, behind: 2 },
     heights_by_enforcement: {
       enforcing: { tip: 803, near: 10, day: 1, behind: 2 },
