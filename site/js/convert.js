@@ -93,7 +93,7 @@ function renderWorld() {
   source.replaceChildren(`Converted from the live USD price at today’s exchange rates. Rates by `, link, ` · updated ${f.fmtDate(fx.updatedAt)}.`);
 }
 
-// Exchanges: every market the site watches, busiest first. Only Neoxa's link out.
+// Exchanges: every market the site watches, busiest first, each linked to its market page.
 function renderMarkets() {
   const markets = snapshot?.price?.markets ?? [];
   const body = document.getElementById('markets-body');
@@ -101,15 +101,15 @@ function renderMarkets() {
   const two = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (!snapshot) {
     // While loading: the markets the site watches, with dashes, so the card keeps its size.
-    body.replaceChildren(...['NonKYC BTCB2/USDT', 'Neoxa XBT/USDC', 'Neoxa XBT/USDT'].map((label) => {
+    body.replaceChildren(...['NonKYC XBT/USDT'].map((label) => {
       // Real-width stand-ins, invisible: the columns (and the venue names' wrapping) come out
       // the same as with numbers, so the rows don't grow when they land.
       const head = el('th', null, label);
       head.scope = 'row';
-      head.append(el('span', 'market-arrow', label.startsWith('Neoxa') ? ' ↗' : ''), el('span', 'market-mark', label.endsWith('USDT') && label.startsWith('Neoxa') ? '*' : ''));
+      head.append(el('span', 'market-arrow', ' ↗'), el('span', 'market-mark', ''));
       const ghost = (text) => el('td', 'num ghost-text', text);
       const row = el('tr');
-      row.append(head, ghost('$000.00'), ghost(label.startsWith('NonKYC') ? '000.00 / 000.00' : '—'), ghost('$000.00K'));
+      row.append(head, ghost('$000.00'), ghost('000.00 / 000.00'), ghost('$000.00K'));
       return row;
     }));
     return;
@@ -138,7 +138,7 @@ function renderMarkets() {
     return row;
   }));
   const notes = [];
-  if (markets.some((mk) => mk.bid == null)) notes.push('Neoxa trades through automated pools with no order book, so it has no bid or ask.');
+  if (markets.some((mk) => mk.bid == null)) notes.push('A dash means the market publishes no bid or ask.');
   if (markets.some((mk) => !mk.inPrice)) notes.push('* Shown only: too little volume to count toward the site’s price.');
   note.textContent = markets.length ? notes.join(' ') : 'No market data yet.';
 }

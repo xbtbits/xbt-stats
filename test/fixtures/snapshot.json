@@ -157,45 +157,20 @@
     "marketCapUsd": 17137114039.490524,
     "venues": [
       {
-        "label": "NonKYC BTCB2/USDT",
+        "label": "NonKYC XBT/USDT",
         "price": 849.52,
         "volUsd": 766921.9755
-      },
-      {
-        "label": "Neoxa XBT/USDC",
-        "price": 858,
-        "volUsd": 314650.22834067
       }
     ],
     "markets": [
       {
-        "label": "NonKYC BTCB2/USDT",
-        "link": null,
+        "label": "NonKYC XBT/USDT",
+        "link": "https://nonkyc.io/market/XBT_USDT",
         "inPrice": true,
         "price": 849.52,
         "bid": 847.1,
         "ask": 851.3,
         "volUsd": 766921.9755,
-        "updatedAt": 1791659970000
-      },
-      {
-        "label": "Neoxa XBT/USDC",
-        "link": "https://neoxa.exchange/trade/BTCB2_USDC",
-        "inPrice": true,
-        "price": 858,
-        "bid": null,
-        "ask": null,
-        "volUsd": 314650.22834067,
-        "updatedAt": 1791659970000
-      },
-      {
-        "label": "Neoxa XBT/USDT",
-        "link": "https://neoxa.exchange/trade/BTCB2_USDT",
-        "inPrice": false,
-        "price": 861.2,
-        "bid": null,
-        "ask": null,
-        "volUsd": 9650.4,
         "updatedAt": 1791659970000
       }
     ],

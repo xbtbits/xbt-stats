@@ -38,24 +38,26 @@ Note: the Cloudflare Cache API does not store responses on `*.workers.dev`. Unti
   ```
 - After 15 quiet minutes (no visitors), check that `/api/health` is still `"ok": true`.
 - Compare with mempool.guide and with an independent node: block height, difficulty, hashrate and fee estimates.
-- Compare the price with the NonKYC and Neoxa market pages.
+- Compare the price with the NonKYC XBT/USDT market page.
 - Check that the supply matches the theoretical schedule at the current height.
 
 ## D1 budget
 Free tier: 5,000,000 rows read and 100,000 rows written per day. Approximate use with the minute cron:
 - Every minute: about 3 rows read and 4 written (quotes, the price summary, health).
-- Every 5th minute: one 24-hour scan for the stored series `series:24h` (about 2,900 rows read with two venues), the hourly and daily roll-ups (about 400 rows read), and about 15 rows written. This is most of the reads: roughly 0.95 million a day.
+- Every 5th minute: one 24-hour scan for the stored series `series:24h` (about 1,450 rows read per market), the hourly and daily roll-ups (about 400 rows read), and about 15 rows written. This is most of the reads: roughly 0.95 million a day.
 - Visitors: the snapshot reads a handful of kv rows per rebuild (cached 30 s). `1d` history reads the stored series plus a few tail rows; longer ranges read the hourly and daily tables and are cached for an hour.
 - Expected total: about 1 million rows read and 10,000 to 12,000 rows written per day, mostly independent of traffic.
 
 Watch it in the Cloudflare dashboard: Storage & Databases → D1 → xbt-stats → Metrics (rows read and rows written per day). If rows read climb toward 2 million a day, look first for history requests that miss the cache (`npx wrangler tail`).
 
 ## If a market closes
-If Neoxa's `BTCB2_USDC` pair disappears, the Neoxa venue fails quietly, NonKYC continues, and the source line drops Neoxa. `npm run smoke:live` then prints FAILED with `BTCB2_USDC missing`. The Converter page's Exchanges card drops a market an hour after its last good quote, so dead Neoxa links disappear on their own. To remove Neoxa for good: delete both Neoxa entries (XBT/USDC and the display-only XBT/USDT) from `VENUES` in `worker/src/price.js`, remove the Neoxa routes and expectations from the tests (including the `markets` rows in `test/fixtures/snapshot.json`), run `npm test`, and commit as `fix: remove closed Neoxa market`.
+The price comes from the markets in `VENUES` in `worker/src/price.js` (since 2026-12-04 only NonKYC XBT/USDT). A market fails quietly, and the others carry on, when its pair disappears (`npm run smoke:live` prints FAILED with `XBT_USDT missing`) or when it reports no trades in 24 hours: a closed exchange can keep publishing its last price, and zero volume gives it away. With no working market the price shows its age and stops moving. The Converter page's Exchanges card drops a market an hour after its last good quote.
 
-## Mempool chart past three months
+History: Neoxa's feed froze at $199 on 2026-12-01 while NonKYC renamed its pair from `BTCB2_USDT` to `XBT_USDT` (same coin), so the site showed a flat $199 until 2026-12-04. Neoxa was removed and the frozen hours were refilled from NonKYC's hourly closes. If a pair is renamed again, check the exchange's asset page names the BLAKE2b chain before switching.
 
-The explorer's mempool statistics have no "all" interval, so the Mempool chart's 1Y, 5Y, 10Y and ALL use its 3-month series. Once the BLAKE2b chain is older than three months (after about 2026-11-28), those ranges start dropping the earliest days. Then change `STATS` in `worker/src/history.js` to use `'6m'`, later `'1y'`, for the long ranges.
+## Mempool chart long ranges
+
+The explorer's mempool statistics have no "all" interval, so the Mempool chart's YTD, 1Y, 5Y, 10Y and ALL use the shortest interval that reaches back to the BLAKE2b switch (`statsInterval` in `worker/src/history.js`): 3m, then 6m (from 2026-11-26), 1y (from 2027-02-25), and so on up to the explorer's longest, 4y. Nothing to change by hand until the chain is about four years old.
 
 ## Before announcing
 - The repository is public (MIT license) at https://github.com/xbtbits/xbt-stats, linked from the About page and every footer.

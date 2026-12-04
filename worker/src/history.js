@@ -12,8 +12,11 @@ const DAY = 86_400;
 // their 1d/7d come from the 1m series and are cut down here (see sliceDaily).
 const MINING = { '1d': '1m', '7d': '1m', '1m': '1m', '3m': '3m', ytd: '1y', '1y': '1y', '5y': 'all', '10y': 'all', all: 'all' };
 const BLOCKS = { '1d': '24h', '7d': '1w', '1m': '1m', '3m': '3m', ytd: '1y', '1y': '1y', '5y': 'all', '10y': 'all', all: 'all' };
-// The statistics API has no 'all'; 3m covers the chain so far (see docs/deploy.md).
-const STATS = { '1d': '24h', '7d': '1w', '1m': '1m', '3m': '3m', ytd: '3m', '1y': '3m', '5y': '3m', '10y': '3m', all: '3m' };
+// The statistics API has no 'all', so YTD and the long ranges use the shortest interval
+// that reaches back to the switch (statsInterval). 1D to 3M keep their own.
+const STATS = { '1d': '24h', '7d': '1w', '1m': '1m', '3m': '3m' };
+// The explorer's statistics intervals, with the days each one surely covers.
+const STATS_SPANS = [['3m', 89], ['6m', 180], ['1y', 365], ['2y', 730], ['3y', 1095], ['4y', 1460]];
 const SHORT = { '1d': DAY, '7d': 7 * DAY };
 const MINERS = 20; // DATUM miners kept per pool (the pie's rings)
 // Newest point older than this means the explorer's data is stale. Difficulty only
@@ -31,6 +34,11 @@ export function sliceDaily(points, range, nowSec, step = false) {
   const before = points.filter((p) => p[0] < start).at(-1);
   if (!before) return inside;
   return [step ? [start, before[1]] : before, ...inside];
+}
+
+export function statsInterval(nowSec) {
+  const days = (nowSec - SWITCH_TIME) / DAY + 1; // a day of slack
+  return (STATS_SPANS.find(([, span]) => span >= days) ?? STATS_SPANS.at(-1))[0];
 }
 
 async function fetchSeries(fetchFn, base, series, range, nowSec) {
@@ -57,7 +65,7 @@ async function fetchSeries(fetchFn, base, series, range, nowSec) {
         .sort((a, b) => a[0] - b[0]);
     }
     case 'mempool': {
-      const d = await fetchJson(fetchFn, `${base}/v1/statistics/${STATS[range]}`);
+      const d = await fetchJson(fetchFn, `${base}/v1/statistics/${STATS[range] ?? statsInterval(nowSec)}`);
       return d.filter((p) => p.added >= SWITCH_TIME)
         .map((p) => [num(p.added, 'added'), p.vsizes.reduce((sum, v) => sum + num(v, 'vsize'), 0)])
         .sort((a, b) => a[0] - b[0]);

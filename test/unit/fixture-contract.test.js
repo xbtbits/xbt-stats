@@ -21,8 +21,8 @@ test('snapshot.json has exactly the shape buildSnapshot produces', async () => {
   const nowMs = fixture.generatedAt;
   const ts = Math.floor(nowMs / 1000) - 60;
   const qs = [
-    { ok: true, ts, venue: 'nonkyc:BTCB2_USDT', label: 'NonKYC BTCB2/USDT', price: 849.52, volBase: 862.1255, volUsd: 766921.9755, high: 930, low: 839.07, changePct: -3,
-      bid: 847.1, ask: 851.3, link: null, inPrice: true },
+    { ok: true, ts, venue: 'nonkyc:XBT_USDT', label: 'NonKYC XBT/USDT', price: 849.52, volBase: 862.1255, volUsd: 766921.9755, high: 930, low: 839.07, changePct: -3,
+      bid: 847.1, ask: 851.3, link: 'https://nonkyc.io/market/XBT_USDT', inPrice: true },
   ];
   await recordQuotes(db, qs);
   await updatePriceSummary(db, qs, ts);

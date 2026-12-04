@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chainHistory, sliceDaily } from '../../worker/src/history.js';
+import { chainHistory, sliceDaily, statsInterval } from '../../worker/src/history.js';
+import { SWITCH_TIME } from '../../worker/src/calc.js';
 import { fakeFetch } from '../helpers/fake-fetch.js';
 
 const P = 'https://mempool.guide/api';
@@ -24,12 +25,12 @@ test('fees use avgFees and drop pre-switch blocks', async () => {
   assert.deepEqual((await chainHistory(f, 'fees', '1m')).points, [[1789059094, 148579]]);
 });
 
-test('mempool sums fee buckets, sorts ascending, maps all to 3m', async () => {
+test('mempool sums fee buckets, sorts ascending, maps all to 3m while the chain is young', async () => {
   const f = fakeFetch({ [`${B}/v1/statistics/3m`]: [
     { added: 1791662400, vsizes: [100, 200] },
     { added: 1789072200, vsizes: [50] },
   ] });
-  const r = await chainHistory(f, 'mempool', 'all');
+  const r = await chainHistory(f, 'mempool', 'all', SWITCH_TIME + 60 * 86_400);
   assert.equal(r.source, 'mempool.kilombino.com'); // primary 404s in this fake
   assert.deepEqual(r.points, [[1789072200, 50], [1791662400, 300]]);
 });
@@ -93,14 +94,33 @@ test('blocksize falls back to the backup explorer', async () => {
 test('new ranges map to the explorer intervals', async () => {
   const calls = [];
   const f = async (url) => { calls.push(String(url)); return new Response('[]', { headers: { 'content-type': 'application/json' } }); };
+  const young = SWITCH_TIME + 60 * 86_400;
   for (const range of ['1d', '7d', '1y', '5y', '10y']) {
-    await chainHistory(f, 'fees', range).catch(() => {});
-    await chainHistory(f, 'mempool', range).catch(() => {});
+    await chainHistory(f, 'fees', range, young).catch(() => {});
+    await chainHistory(f, 'mempool', range, young).catch(() => {});
   }
   const fees = calls.filter((u) => u.startsWith(`${P}/v1/mining/blocks/fees/`)).map((u) => u.split('/').pop());
   const stats = calls.filter((u) => u.startsWith(`${P}/v1/statistics/`)).map((u) => u.split('/').pop());
   assert.deepEqual(fees, ['24h', '1w', '1y', 'all', 'all']);
   assert.deepEqual(stats, ['24h', '1w', '3m', '3m', '3m']);
+});
+
+test('the long mempool ranges use the shortest statistics interval that reaches back to the switch', () => {
+  const day = 86_400;
+  assert.equal(statsInterval(SWITCH_TIME + 60 * day), '3m');
+  assert.equal(statsInterval(SWITCH_TIME + 96 * day), '6m'); // Dec 4, 2026
+  assert.equal(statsInterval(SWITCH_TIME + 200 * day), '1y');
+  assert.equal(statsInterval(SWITCH_TIME + 400 * day), '2y');
+  assert.equal(statsInterval(SWITCH_TIME + 10 * 365 * day), '4y'); // the longest the explorer has
+});
+
+test('mempool 1Y, 5Y, 10Y, YTD and ALL ask for that interval; 1D to 3M keep their own', async () => {
+  const calls = [];
+  const f = async (url) => { calls.push(String(url)); return new Response('[]', { headers: { 'content-type': 'application/json' } }); };
+  const now = SWITCH_TIME + 96 * 86_400;
+  for (const range of ['1d', '7d', '1m', '3m', 'ytd', '1y', '5y', '10y', 'all']) await chainHistory(f, 'mempool', range, now).catch(() => {});
+  const stats = calls.filter((u) => u.startsWith(`${P}/v1/statistics/`)).map((u) => u.split('/').pop());
+  assert.deepEqual(stats, ['24h', '1w', '1m', '3m', '6m', '6m', '6m', '6m', '6m']);
 });
 
 test('1d/7d of a daily series keep the window plus the point before it', () => {

@@ -96,8 +96,9 @@ export function createWorker({ fetchFn, now = () => Date.now() }) {
         if (url.pathname === '/api/history') {
           const series = url.searchParams.get('series');
           const range = url.searchParams.get('range');
-          // v2: pools gained 24h/1w/1m ranges and DATUM fields; the version skips answers cached before.
-          const key = `${url.origin}/api/history?series=${series}&range=${range}&v=2`;
+          // v2: pools gained 24h/1w/1m ranges and DATUM fields; v3: price history repaired after the
+          // Neoxa freeze (2026-12-04). Bumping the version skips answers cached before.
+          const key = `${url.origin}/api/history?series=${series}&range=${range}&v=3`;
           if (series === 'price' && PRICE_RANGES.includes(range)) {
             return await cachedJson(key, PRICE_TTL[range] ?? 3600, async () => ({
               series, range, source: 'recorded', points: await priceHistory(env.DB, range, Math.floor(nowMs / 1000)),

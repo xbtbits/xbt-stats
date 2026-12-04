@@ -124,7 +124,8 @@ test('About is cards like the other tabs, with the price-history start and the e
   expect(Math.abs((src.y + src.height) - (last.y + last.height))).toBeLessThan(1);
   await expect(page.locator('main')).toContainText('Price history starts Sep 1, 2026');
   await expect(page.locator('main')).not.toContainText('starts on the day this site began recording');
-  await expect(page.locator('main')).toContainText('The two Neoxa markets are the only links on this site to an exchange.');
+  await expect(page.locator('main')).toContainText('Those are the only links on this site to an exchange.');
+  await expect(page.locator('main')).not.toContainText('Neoxa markets');
 });
 
 test('page not found: LED 404 over a live gold code shimmer, still for reduce-motion', async ({ page }) => {

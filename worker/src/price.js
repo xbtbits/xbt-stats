@@ -25,48 +25,24 @@ export function parseNonkyc(tickerId) {
   };
 }
 
-export function parseNeoxa(pair) {
-  return (json) => {
-    if (!Array.isArray(json?.tickers)) throw new ValidationError('neoxa: no tickers');
-    const t = json.tickers.find((x) => x && x.pair === pair);
-    if (!t) throw new ValidationError(`neoxa: ${pair} missing`);
-    return {
-      price: validPrice(t.lastPrice, 'price'),
-      volBase: nonNeg(t.volume24h, 'volume24h'),
-      volUsd: nonNeg(t.quoteVolume24h, 'quoteVolume24h'),
-      high: validPrice(t.high24h, 'high24h'),
-      low: validPrice(t.low24h, 'low24h'),
-      changePct: num(t.changePercent24h, 'changePercent24h'),
-      // Neoxa's markets are automated pools: no order book, so no bid or ask.
-      bid: null,
-      ask: null,
-    };
-  };
-}
-
 // USD-stablecoin markets only (USDT and USDC treated as $1). No BTC-quoted markets.
-// Labels use each exchange's own name for the coin (Neoxa shows BTCB2 as XBT).
-// `link`: the market's page, shown on the Converter tab (owner's choice: Neoxa only).
-// `inPrice: false`: shown in the markets list but kept out of the site's price
-// (too thin: a $10K/day market could swing the average or trip "markets disagree").
-const NEOXA = 'https://neoxa.exchange/api/exchange/tickers';
+// Labels use each exchange's own name for the coin (NonKYC renamed BTCB2 to XBT, 2026-12).
+// `link`: the market's page, shown on the Converter tab.
+// `inPrice: false` would list a market without counting it in the price (too thin).
+// Neoxa was removed 2026-12-04: its feed froze at its last price with no trades.
 export const VENUES = [
-  { id: 'nonkyc:BTCB2_USDT', label: 'NonKYC BTCB2/USDT', url: 'https://api.nonkyc.io/api/v2/tickers', parse: parseNonkyc('BTCB2_USDT') },
-  { id: 'neoxa:BTCB2_USDC', label: 'Neoxa XBT/USDC', url: NEOXA, parse: parseNeoxa('BTCB2_USDC'), link: 'https://neoxa.exchange/trade/BTCB2_USDC' },
-  { id: 'neoxa:BTCB2_USDT', label: 'Neoxa XBT/USDT', url: NEOXA, parse: parseNeoxa('BTCB2_USDT'), link: 'https://neoxa.exchange/trade/BTCB2_USDT', inPrice: false },
+  { id: 'nonkyc:XBT_USDT', label: 'NonKYC XBT/USDT', url: 'https://api.nonkyc.io/api/v2/tickers', parse: parseNonkyc('XBT_USDT'), link: 'https://nonkyc.io/market/XBT_USDT' },
 ];
 
 export async function fetchQuotes(fetchFn, nowMs) {
   const ts = Math.floor(nowMs / 1000);
-  const pages = new Map(); // one request per URL (both Neoxa markets share a ticker page)
-  const page = (url) => {
-    if (!pages.has(url)) pages.set(url, fetchJson(fetchFn, url));
-    return pages.get(url);
-  };
   return Promise.all(VENUES.map(async (v) => {
     const base = { venue: v.id, label: v.label, link: v.link ?? null, inPrice: v.inPrice !== false };
     try {
-      return { ...base, ok: true, ts, ...v.parse(await page(v.url)) };
+      const q = v.parse(await fetchJson(fetchFn, v.url));
+      // A dead market can keep publishing its last price; no trades in 24 hours gives it away.
+      if (q.volBase === 0) throw new ValidationError(`${v.id}: no trades in 24 hours`);
+      return { ...base, ok: true, ts, ...q };
     } catch (err) {
       return { ...base, ok: false, error: err?.message ?? 'failed' };
     }

@@ -142,19 +142,16 @@ test('desktop: world currencies on the left, the right column level with it; pho
   expect(ys).toEqual([...ys].sort((a, b) => a - b));
 });
 
-test('exchanges list every market, link only Neoxa, and explain the gaps', async ({ page }) => {
+test('exchanges list the NonKYC XBT/USDT market, linked to its page', async ({ page }) => {
   await page.clock.setFixedTime(AT);
   await page.goto('/convert');
   const rows = page.locator('#markets-body tr');
-  await expect(rows).toHaveCount(3);
-  await expect(rows.locator('th')).toHaveText(['NonKYC BTCB2/USDT', 'Neoxa XBT/USDC ↗', 'Neoxa XBT/USDT ↗*']);
-  await expect(rows.nth(0).locator('a')).toHaveCount(0); // no link for NonKYC
-  await expect(rows.nth(1).locator('a')).toHaveAttribute('href', 'https://neoxa.exchange/trade/BTCB2_USDC');
-  await expect(rows.nth(2).locator('a')).toHaveAttribute('href', 'https://neoxa.exchange/trade/BTCB2_USDT');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.locator('th')).toHaveText(['NonKYC XBT/USDT ↗']);
+  await expect(rows.nth(0).locator('a')).toHaveAttribute('href', 'https://nonkyc.io/market/XBT_USDT');
   await expect(rows.nth(0).locator('td')).toHaveText(['$849.52', '847.10 / 851.30', '$766.92K']);
-  await expect(rows.nth(1).locator('td').nth(1)).toHaveText('—');
-  await expect(page.locator('#markets-note')).toContainText('no bid or ask');
-  await expect(page.locator('#markets-note')).toContainText('too little volume to count toward the site’s price');
+  await expect(page.locator('#markets-note')).toHaveText(''); // nothing to explain: bid and ask present, every market priced
+  await expect(page.locator('#markets-body')).not.toContainText('Neoxa');
   await expect(page.locator('#markets-body')).not.toContainText('BTC)'); // no BTC-quoted market
 });
 

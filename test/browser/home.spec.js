@@ -34,7 +34,7 @@ test('renders the dashboard from a snapshot', async ({ page }) => {
   await expect(page.locator('[data-k="difficulty.difficulty"]')).toHaveText('21.85 E');
   await expect(page.locator('[data-k="price.marketCap"]')).toHaveText('$17.14B');
   await expect(page.locator('[data-k="halving.date"]')).toHaveText('Dec 18, 2027');
-  await expect(page.locator('[data-k="price.sources"]')).toHaveText('USD via NonKYC BTCB2/USDT, Neoxa XBT/USDC');
+  await expect(page.locator('[data-k="price.sources"]')).toHaveText('USD via NonKYC XBT/USDT');
   await expect(page.locator('#pools li')).toHaveCount(3);
   await expect(page.locator('#future-halvings tr')).toHaveCount(6);
   await expect(page.locator('#milestones tr')).toHaveCount(4);
