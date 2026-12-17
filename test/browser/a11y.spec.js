@@ -91,7 +91,41 @@ for (const path of [...PAGES, '/404']) {
     await expect(logo).toHaveAccessibleName('XBT Stats');
     await expect(page.getByRole('link', { name: 'XBT Stats' })).toHaveAttribute('href', '/');
   });
+
+  test(`BITCOIN ticker sits behind the logo row and never takes clicks on ${path}`, async ({ page }) => {
+    await page.goto(path);
+    const ticker = page.locator('.ticker');
+    await expect(ticker).toHaveAttribute('aria-hidden', 'true');
+    await expect(ticker).toHaveCSS('pointer-events', 'none');
+    const m = () => page.evaluate(() => {
+      const t = document.querySelector('.ticker').getBoundingClientRect();
+      const h = document.querySelector('.top').getBoundingClientRect();
+      return { left: t.left, width: t.width, page: document.documentElement.clientWidth, bottom: t.bottom, header: h.bottom };
+    });
+    // Drawn just after the page loads; then it covers the screen's width down to the header's bottom.
+    await expect.poll(async () => { const r = await m(); return Math.abs(r.bottom - r.header) <= 1; }).toBe(true);
+    const r = await m();
+    expect(r.left).toBe(0);
+    expect(r.width).toBe(r.page); // the whole width of the screen
+    // The tabs above it still take the click.
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'About' }).click();
+    await expect(page).toHaveURL(/\/about$/);
+  });
 }
+
+test('BITCOIN ticker moves in whole grid blocks, and stands still with Reduce Motion', async ({ browser }) => {
+  const shift = (page) => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.ticker canvas')).transform).m41);
+  const moving = await browser.newPage();
+  await moving.goto('/');
+  await expect.poll(() => shift(moving)).toBeLessThan(0);
+  expect(Math.abs((await shift(moving)) % 6)).toBe(0); // always lands on the 6px block grid
+  await moving.close();
+  const calm = await browser.newPage({ reducedMotion: 'reduce' });
+  await calm.goto('/');
+  await calm.waitForTimeout(400);
+  expect(await shift(calm)).toBe(0);
+  await calm.close();
+});
 
 test('every page footer links the public source code', async ({ page }) => {
   for (const path of PAGES) {
@@ -104,8 +138,8 @@ test('tab icons load on every page', async ({ page, request }) => {
   for (const src of ['/favicon.ico', '/icons/favicon.svg']) expect((await request.get(src)).status()).toBe(200);
   for (const path of [...PAGES, '/404']) {
     await page.goto(path);
-    await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute('href', '/icons/favicon.svg');
-    await expect(page.locator('link[rel="icon"][sizes="32x32"]')).toHaveAttribute('href', '/favicon.ico');
+    await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute('href', '/icons/favicon.svg?v=2');
+    await expect(page.locator('link[rel="icon"][sizes="32x32"]')).toHaveAttribute('href', '/favicon.ico?v=2');
   }
 });
 
@@ -206,4 +240,35 @@ test('the dashboard ships the owner\'s donation address, ready to copy and scan'
   await expect(card.locator('#donate-address')).toHaveText('bc1q0m70hu6z59l2kffwwk0sfdd0f94z9y6gjzta2s');
   await expect(card.locator('.donate-copy')).toBeEnabled();
   await expect(card.locator('.donate-qr')).toBeVisible();
+});
+
+test('tabs magnify under the mouse like the Dock, and settle back when it leaves', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  const nodes = nav.getByRole('link', { name: 'Nodes' });
+  const about = nav.getByRole('link', { name: 'About' });
+  const navRight = await nav.evaluate((n) => n.getBoundingClientRect().right);
+  const box = await nodes.boundingBox();
+  const width = box.width;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2 + 1, box.y + box.height / 2);
+  await expect.poll(async () => (await nodes.boundingBox()).width).toBeGreaterThan(width * 1.15);
+  // The row spreads but never past its right edge, so the page never scrolls sideways.
+  expect((await about.boundingBox()).x + (await about.boundingBox()).width).toBeLessThanOrEqual(navRight + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.mouse.move(10, 600);
+  await expect.poll(async () => Math.round((await nodes.boundingBox()).width)).toBe(Math.round(width));
+});
+
+test('tabs do not magnify with Reduce Motion', async ({ browser }) => {
+  const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } });
+  await page.goto('/');
+  const nodes = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Nodes' });
+  const box = await nodes.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2 + 1, box.y + box.height / 2);
+  await page.waitForTimeout(300);
+  expect(Math.round((await nodes.boundingBox()).width)).toBe(Math.round(box.width));
+  await page.close();
 });

@@ -19,14 +19,16 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#050505">
   <meta name="referrer" content="no-referrer">
-  <link rel="icon" href="/favicon.ico" sizes="32x32">
-  <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico?v=2" sizes="32x32">
+  <link rel="icon" href="/icons/favicon.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/icon-180.png?v=2">
   <link rel="manifest" href="/manifest.webmanifest?v=2">
   <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/michroma-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/site.css">
   <script src="/js/brand.js" defer></script>
+  <script src="/js/ticker.js" defer></script>
+  <script src="/js/nav-magnify.js" defer></script>
   <script type="module" src="/js/convert.js"></script>
 </head>
 <body>
@@ -76,7 +78,7 @@
         <table class="markets-table">
           <thead><tr><th scope="col">Venue</th><th scope="col" class="num">Last</th><th scope="col" class="num">Bid / Ask</th><th scope="col" class="num">24h vol</th></tr></thead>
           <tbody id="markets-body">
-          <tr><th scope="row">NonKYC XBT/USDT<span class="market-arrow"> ↗</span><span class="market-mark"></span></th><td class="num ghost-text">$000.00</td><td class="num ghost-text">000.00 / 000.00</td><td class="num ghost-text">$000.00K</td></tr>
+          <tr><th scope="row">NonKYC XBT/USDT<span class="market-arrow"> ↗</span><span class="market-mark"></span></th><td class="num ghost-text">$000.00</td><td class="num ghost-text"><span class="book-side">000.00</span><span class="book-sep"> / </span><span class="book-side">000.00</span></td><td class="num ghost-text">$000.00K</td></tr>
           </tbody>
         </table>
         <p class="muted markets-note" id="markets-note"></p>

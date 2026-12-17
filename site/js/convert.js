@@ -108,8 +108,11 @@ function renderMarkets() {
       head.scope = 'row';
       head.append(el('span', 'market-arrow', ' ↗'), el('span', 'market-mark', ''));
       const ghost = (text) => el('td', 'num ghost-text', text);
+      // Bid / ask as two sides, like the real cell, so it wraps the same way on phones.
+      const book = el('td', 'num ghost-text');
+      book.append(el('span', 'book-side', '000.00'), el('span', 'book-sep', ' / '), el('span', 'book-side', '000.00'));
       const row = el('tr');
-      row.append(head, ghost('$000.00'), ghost('000.00 / 000.00'), ghost('$000.00K'));
+      row.append(head, ghost('$000.00'), book, ghost('$000.00K'));
       return row;
     }));
     return;

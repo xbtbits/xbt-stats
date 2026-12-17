@@ -36,14 +36,24 @@ a { color: var(--gold); text-underline-offset: 0.2em; }
 .skip:focus { left: 1rem; top: 1rem; }
 
 .wrap { max-width: 90rem; margin: 0 auto; padding-inline: max(16px, 3vw); }
-.top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6rem 1rem; padding-block: 1.2rem; }
+.top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6rem 1rem; padding-block: 1.2rem; position: relative; z-index: 1; }
+/* BITCOIN ticker (ticker.js): a strip on the block grid under the header, faded at both
+   screen edges, moved left in whole 6px blocks; never takes clicks */
+.ticker {
+  position: absolute; left: 0; top: 0; width: 100%; overflow: hidden; pointer-events: none; z-index: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 84px, #000 calc(100% - 84px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 84px, #000 calc(100% - 84px), transparent);
+}
+.ticker canvas { display: block; animation: ticker var(--ticker-time, 10s) steps(var(--ticker-steps, 1)) infinite; }
+@keyframes ticker { to { transform: translateX(var(--ticker-shift, 0)); } }
+@media (prefers-reduced-motion: reduce) { .ticker canvas { animation: none; } }
 .wordmark {
   font-family: var(--cyber); font-weight: 400; font-size: 1rem; text-transform: uppercase; text-decoration: none; letter-spacing: 0.12em;
   background: var(--gold-text);
   -webkit-background-clip: text; background-clip: text; color: transparent;
-  display: inline-flex; align-items: center; min-height: 47px; /* the LED logo's height (brand.js), held before it draws */
+  display: inline-flex; align-items: center; min-height: 47px; /* holds the header height before brand.js draws the LED logo */
 }
-/* LED wordmark: brand.js draws coin + letters on a canvas; the text stays for screen readers */
+/* LED wordmark: brand.js draws the letters on a canvas; the text stays for screen readers */
 .wordmark.led { background: none; color: inherit; display: inline-flex; align-items: center; line-height: 0; }
 .wordmark.led canvas { display: block; image-rendering: pixelated; }
 .nav { display: flex; flex-wrap: wrap; gap: 0 1.2rem; }
@@ -57,6 +67,13 @@ a { color: var(--gold); text-underline-offset: 0.2em; }
   .nav a[href="/about"] { order: 2; }
 }
 .nav a { color: var(--ink-soft); font-family: var(--cyber); font-weight: 400; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.08em; text-decoration: none; padding: 0.5rem 0; }
+/* Dock-style magnification (nav-magnify.js): grows from each tab's bottom-left corner */
+@media (hover: hover) and (pointer: fine) {
+  .nav a { transform-origin: 0 100%; transition: transform 260ms cubic-bezier(.2, .8, .2, 1), color 150ms; }
+  .nav.magnify a { transition: transform 90ms ease-out, color 150ms; }
+  .nav a:hover { color: var(--gold-hi); }
+}
+@media (prefers-reduced-motion: reduce) { .nav a { transition: none; } }
 .nav a[aria-current="page"] {
   color: var(--ink); padding-bottom: 0.7rem; /* underlined with a row of gold blocks */
   background-image: linear-gradient(90deg, var(--gold) 4px, transparent 4px);

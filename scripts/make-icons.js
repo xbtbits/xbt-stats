@@ -1,10 +1,11 @@
 // Builds every site icon from the LED logo in site/js/brand.js (block coin + XBT letters).
-//   icons/favicon.svg + /favicon.ico                   browser tab: 11-block glowing coin on the block grid
+//   icons/favicon.svg + /favicon.ico                   browser tab: "XBT" in 5x7 LED letters on a dim 19-block board
 //   icons/icon.svg + icon-180/192/512.png              home screen / app: 13-block coin + "XBT" on a dim LED board,
 //                                                      square edges (the phone rounds the corners)
 // Run: node scripts/make-icons.js
 // After changing the home screen icon, bump ?v= on its links (site/*.html, manifest.webmanifest):
-// iPhones keep an icon they have already fetched from the same address.
+// iPhones keep an icon they have already fetched from the same address. After changing the
+// favicon, bump ?v= on its two links in site/*.html (browsers cache favicons hard too).
 import { chromium } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -32,30 +33,6 @@ function coinBlocks(d) {
   return blocks;
 }
 
-function coinSvg({ d, round, grid }) {
-  const S = 512, pad = S * 0.12, pitch = (S - 2 * pad) / d, gap = pitch * 0.18, cell = n(pitch - gap);
-  const rows = coinBlocks(d).map(({ x, y, lit }) =>
-    `<rect x="${n(pad + x * pitch)}" y="${n(pad + y * pitch)}" width="${cell}" height="${cell}" fill="${hex(mix(HI, GOLD, y / d))}"${lit ? '' : ' fill-opacity="0.2"'}/>`);
-  const gp = pitch / 2;
-  const gridDefs = grid ? `
-    <radialGradient id="glow" cx="50%" cy="20%" r="90%"><stop offset="0" stop-color="#eab448" stop-opacity="0.22"/><stop offset="1" stop-color="#eab448" stop-opacity="0.05"/></radialGradient>
-    <pattern id="cells" width="${n(gp)}" height="${n(gp)}" patternUnits="userSpaceOnUse"><rect width="${n(gp * 0.8)}" height="${n(gp * 0.8)}" fill="#fff"/></pattern>
-    <mask id="grid"><rect width="${S}" height="${S}" fill="url(#cells)"/></mask>` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${S} ${S}">
-  <defs>
-    <clipPath id="shape"><rect width="${S}" height="${S}" rx="${n(S * round)}"/></clipPath>
-    <filter id="led" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="0" stdDeviation="${n(pitch * 0.7)}" flood-color="#eab448" flood-opacity="0.7"/></filter>${gridDefs}
-  </defs>
-  <g clip-path="url(#shape)">
-    <rect width="${S}" height="${S}" fill="#050505"/>${grid ? `\n    <rect width="${S}" height="${S}" fill="url(#glow)" mask="url(#grid)"/>` : ''}
-    <g filter="url(#led)">
-      ${rows.join('\n      ')}
-    </g>
-  </g>
-</svg>
-`;
-}
-
 // Same letters as brand.js ('#' = lit block, 9 rows) and the same gaps.
 const GLYPHS = {
   X: ['#........#', '.#......#.', '..#....#..', '...#..#...', '....##....', '...#..#...', '..#....#..', '.#......#.', '#........#'],
@@ -63,6 +40,49 @@ const GLYPHS = {
   T: ['#########', '....#....', '....#....', '....#....', '....#....', '....#....', '....#....', '....#....', '....#....'],
 };
 const LETTER_GAP = 2, COIN_GAP = 4;
+
+// Favicon letters: the header's 9-row glyphs are too fine for a 16 px tab, so a 5x7 set.
+const SMALL = {
+  X: ['#...#', '#...#', '.#.#.', '..#..', '.#.#.', '#...#', '#...#'],
+  B: ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
+  T: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
+};
+
+// Favicon: "XBT" centred on a square LED board (unlit blocks show faintly), rounded corners.
+function faviconSvg({ board = 19, round = 0.18 }) {
+  const S = 512, pitch = S / board, gap = pitch * 0.16, cell = n(pitch - gap), off = gap / 2;
+  const letters = [];
+  let tx = 0;
+  for (const ch of 'XBT') {
+    SMALL[ch].forEach((row, y) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') letters.push([tx + i, y]); });
+    tx += SMALL[ch][0].length + 1;
+  }
+  const w = tx - 1, h = SMALL.X.length;
+  const x0 = Math.floor((board - w) / 2), y0 = Math.floor((board - h) / 2);
+  const lit = new Set(letters.map(([x, y]) => `${x0 + x},${y0 + y}`));
+  const dim = [], on = [];
+  for (let y = 0; y < board; y++) {
+    for (let x = 0; x < board; x++) {
+      const r = `x="${n(x * pitch + off)}" y="${n(y * pitch + off)}" width="${cell}" height="${cell}"`;
+      if (lit.has(`${x},${y}`)) on.push(`<rect ${r} fill="${hex(mix(HI, GOLD, (y - y0) / h))}"/>`);
+      else dim.push(`<rect ${r}/>`);
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${S} ${S}">
+  <defs>
+    <clipPath id="shape"><rect width="${S}" height="${S}" rx="${n(S * round)}"/></clipPath>
+    <filter id="led" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="0" stdDeviation="${n(pitch * 0.5)}" flood-color="#eab448" flood-opacity="0.7"/></filter>
+  </defs>
+  <g clip-path="url(#shape)">
+    <rect width="${S}" height="${S}" fill="#0b0a06"/>
+    <g fill="#eab448" fill-opacity="0.2">${dim.join('')}</g>
+    <g filter="url(#led)">
+      ${on.join('\n      ')}
+    </g>
+  </g>
+</svg>
+`;
+}
 
 // Home screen icon: the header logo (coin + XBT) centred on a square LED board where every
 // unlit block shows faintly, so it reads as a sign rather than a lone X.
@@ -116,7 +136,7 @@ function ico(pngs) {
   return Buffer.concat([head, ...pngs.map((p) => p.data)]);
 }
 
-writeFileSync(out('icons/favicon.svg'), coinSvg({ d: 11, round: 0.18, grid: true }));
+writeFileSync(out('icons/favicon.svg'), faviconSvg({}));
 writeFileSync(out('icons/icon.svg'), logoBoardSvg({}));
 
 const browser = await chromium.launch();
