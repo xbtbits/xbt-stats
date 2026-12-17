@@ -142,17 +142,37 @@ test('desktop: world currencies on the left, the right column level with it; pho
   expect(ys).toEqual([...ys].sort((a, b) => a - b));
 });
 
-test('exchanges list the NonKYC XBT/USDT market, linked to its page', async ({ page }) => {
+test('exchanges list the NonKYC and AnonKyc markets, busiest first, each linked to its page', async ({ page }) => {
   await page.clock.setFixedTime(AT);
   await page.goto('/convert');
   const rows = page.locator('#markets-body tr');
-  await expect(rows).toHaveCount(1);
-  await expect(rows.locator('th')).toHaveText(['NonKYC XBT/USDT ↗']);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.locator('th')).toHaveText(['NonKYC XBT/USDT ↗', 'AnonKyc XBT/USDC ↗']);
   await expect(rows.nth(0).locator('a')).toHaveAttribute('href', 'https://nonkyc.io/market/XBT_USDT');
   await expect(rows.nth(0).locator('td')).toHaveText(['$849.52', '847.10 / 851.30', '$766.92K']);
+  await expect(rows.nth(1).locator('a')).toHaveAttribute('href', 'https://anonkyc.com/trade/XBT_USDC');
+  await expect(rows.nth(1).locator('td')).toHaveText(['$845.00', '840.00 / 850.00', '$8.45K']);
   await expect(page.locator('#markets-note')).toHaveText(''); // nothing to explain: bid and ask present, every market priced
   await expect(page.locator('#markets-body')).not.toContainText('Neoxa');
   await expect(page.locator('#markets-body')).not.toContainText('BTC)'); // no BTC-quoted market
+});
+
+test('the Exchanges table fits its card at every width, so the page never scrolls sideways', async ({ page }) => {
+  await page.clock.setFixedTime(AT);
+  await page.goto('/convert');
+  await expect(page.locator('#markets-body tr')).toHaveCount(2);
+  await expect(page.locator('#markets-body td').first()).not.toHaveClass(/ghost-text/);
+  for (const width of [1440, 1280, 1200, 1100, 1024, 1000, 999, 800, 700, 430, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const fit = await page.evaluate(() => {
+      const card = document.querySelector('.markets-card');
+      const cs = getComputedStyle(card);
+      const inner = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      return { table: document.querySelector('.markets-table').getBoundingClientRect().width, inner, page: document.documentElement.scrollWidth, vw: innerWidth };
+    });
+    expect(fit.table, `table at ${width}px`).toBeLessThanOrEqual(fit.inner + 0.5);
+    expect(fit.page, `page at ${width}px`).toBeLessThanOrEqual(fit.vw);
+  }
 });
 
 test('moving averages: 50- and 200-day averages of daily closes and the price against them', async ({ page }) => {

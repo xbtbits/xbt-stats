@@ -2,6 +2,7 @@ export const ALLOWED_ORIGINS = new Set([
   'https://mempool.guide',
   'https://mempool.kilombino.com',
   'https://api.nonkyc.io',
+  'https://anonkyc.com', // public API v1 market data only
   'https://neoxa.exchange',
   'https://lionthunderfingers.github.io', // B2B Node Census (node counts)
   'https://open.er-api.com', // exchange rates (world currencies card)

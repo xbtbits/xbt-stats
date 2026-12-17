@@ -9,7 +9,7 @@ Free, ad-free and tracker-free. No cookies, no analytics, no accounts.
 ## Where the numbers come from
 
 - **Chain data:** public mempool explorers for the BLAKE2b chain ([mempool.guide](https://mempool.guide), cross-checked against [mempool.kilombino.com](https://mempool.kilombino.com)).
-- **Price:** the NonKYC XBT/USDT market (USDT counted as $1). A market with no trades in 24 hours is left out. No BTC-quoted pairs.
+- **Price:** the NonKYC XBT/USDT and AnonKyc XBT/USDC markets (USDT and USDC counted as $1), averaged by 24-hour volume. If they differ by more than 10%, the busier market's price is used alone. A market with no trades in 24 hours is left out. No BTC-quoted pairs.
 - **Node counts:** the [B2B Node Census](https://github.com/LionThunderFingers/Bitcoin-Node-census). The site shows counts only, never node addresses.
 - **World currencies:** daily exchange rates from [ExchangeRate-API](https://www.exchangerate-api.com), with the public-domain [Currency API](https://github.com/fawazahmed0/exchange-api) as backup.
 

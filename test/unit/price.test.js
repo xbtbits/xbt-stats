@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseNonkyc, fetchQuotes, aggregate } from '../../worker/src/price.js';
+import { parseNonkyc, parseAnonkyc, fetchQuotes, aggregate } from '../../worker/src/price.js';
 import { fakeFetch } from '../helpers/fake-fetch.js';
-import { nonkycBody, NONKYC_URL } from '../helpers/price-fixture.js';
+import { nonkycBody, NONKYC_URL, anonkycBody, ANONKYC_URL } from '../helpers/price-fixture.js';
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 const usdt = (body) => body.find((t) => t.ticker_id === 'XBT_USDT');
@@ -17,12 +17,41 @@ test('the parser picks the USD-stablecoin pair only', () => {
   });
 });
 
-test('the price comes from NonKYC XBT/USDT, linked to its market page', async () => {
-  const quotes = await fetchQuotes(fakeFetch({ [NONKYC_URL]: nonkycBody() }), 1_791_660_000_000);
+test('the AnonKyc parser reads the XBT/USDC pair, with no 24h change of its own', () => {
+  assert.deepEqual(parseAnonkyc('XBT_USDC')(anonkycBody()), {
+    price: 845, volBase: 10, volUsd: 8450, high: 860, low: 830, changePct: null, bid: 840, ask: 850,
+  });
+  assert.throws(() => parseAnonkyc('XBT_USDC')({ timestamp: 1, data: [] }), /XBT_USDC missing/);
+  assert.throws(() => parseAnonkyc('XBT_USDC')({ message: 'Origin not allowed' }), /XBT_USDC missing/);
+});
+
+test('the price comes from NonKYC XBT/USDT and AnonKyc XBT/USDC, each linked to its market page', async () => {
+  const quotes = await fetchQuotes(fakeFetch({ [NONKYC_URL]: nonkycBody(), [ANONKYC_URL]: anonkycBody() }), 1_791_660_000_000);
   assert.deepEqual(quotes.map((q) => [q.venue, q.label, q.ok, q.inPrice, q.link, q.ts]), [
     ['nonkyc:XBT_USDT', 'NonKYC XBT/USDT', true, true, 'https://nonkyc.io/market/XBT_USDT', 1_791_660_000],
+    ['anonkyc:XBT_USDC', 'AnonKyc XBT/USDC', true, true, 'https://anonkyc.com/trade/XBT_USDC', 1_791_660_000],
   ]);
-  assert.equal(aggregate(quotes).price, 849.52);
+  const agg = aggregate(quotes);
+  // Volume-weighted: (849.52 * 766921.9755 + 845 * 8450) / (766921.9755 + 8450)
+  close(agg.price, (849.52 * 766921.9755 + 845 * 8450) / (766921.9755 + 8450));
+  // AnonKyc publishes no 24h change, so only NonKYC's counts.
+  close(agg.changePct, -3);
+  assert.deepEqual(agg.venues.map((v) => v.label), ['NonKYC XBT/USDT', 'AnonKyc XBT/USDC']);
+});
+
+test('when NonKYC fails, AnonKyc alone carries the price and the 24h change is unknown', async () => {
+  const quotes = await fetchQuotes(fakeFetch({ [ANONKYC_URL]: anonkycBody() }), 0);
+  assert.deepEqual(quotes.map((q) => q.ok), [false, true]);
+  const agg = aggregate(quotes);
+  assert.equal(agg.price, 845);
+  assert.equal(agg.changePct, null);
+});
+
+test('when the busier market has no 24h change and markets disagree, the change falls back', () => {
+  const agg = aggregate([other({ changePct: null, volUsd: 900000 }), other({ venue: 'test:C', label: 'Test C', price: 1000, volUsd: 10, changePct: 2 })]);
+  assert.equal(agg.marketsDisagree, true);
+  assert.equal(agg.price, 858);
+  assert.equal(agg.changePct, 2);
 });
 
 test('a missing pair fails the market', async () => {

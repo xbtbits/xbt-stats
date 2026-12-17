@@ -101,7 +101,7 @@ function renderMarkets() {
   const two = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (!snapshot) {
     // While loading: the markets the site watches, with dashes, so the card keeps its size.
-    body.replaceChildren(...['NonKYC XBT/USDT'].map((label) => {
+    body.replaceChildren(...['NonKYC XBT/USDT', 'AnonKyc XBT/USDC'].map((label) => {
       // Real-width stand-ins, invisible: the columns (and the venue names' wrapping) come out
       // the same as with numbers, so the rows don't grow when they land.
       const head = el('th', null, label);

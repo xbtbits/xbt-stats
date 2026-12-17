@@ -160,6 +160,11 @@
         "label": "NonKYC XBT/USDT",
         "price": 849.52,
         "volUsd": 766921.9755
+      },
+      {
+        "label": "AnonKyc XBT/USDC",
+        "price": 845,
+        "volUsd": 8450
       }
     ],
     "markets": [
@@ -171,6 +176,16 @@
         "bid": 847.1,
         "ask": 851.3,
         "volUsd": 766921.9755,
+        "updatedAt": 1791659970000
+      },
+      {
+        "label": "AnonKyc XBT/USDC",
+        "link": "https://anonkyc.com/trade/XBT_USDC",
+        "inPrice": true,
+        "price": 845,
+        "bid": 840,
+        "ask": 850,
+        "volUsd": 8450,
         "updatedAt": 1791659970000
       }
     ],

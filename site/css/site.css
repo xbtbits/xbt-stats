@@ -377,6 +377,15 @@ td.num { font-size: 0.75rem; }
   .convert-side > .card:last-child { flex: 1 0 auto; margin-bottom: 0; }
   .convert-grid .convert-card { max-width: none; }
 }
+/* Narrow Exchanges card (the right-hand column from 1000px up to about 1200px): the venue
+   name may wrap and bid sits over ask, so the table fits the card instead of the page
+   scrolling sideways. Phones get the same, smaller, below. */
+.markets-card { container: markets / inline-size; }
+@container markets (max-width: 33rem) {
+  .markets-table th[scope="row"] { white-space: normal; }
+  .markets-table .book-side { display: block; }
+  .markets-table .book-sep { display: none; }
+}
 @media (max-width: 699px) {
   .markets-table th[scope="row"] { font-size: 0.8125rem; white-space: normal; }
   .markets-table th, .markets-table td { padding-inline: 0.15rem; }

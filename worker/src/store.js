@@ -19,12 +19,13 @@ export async function putJson(db, key, value) {
   await db.prepare('INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)').bind(key, JSON.stringify(value)).run();
 }
 
+// change_pct is never read back; a market that publishes no 24h change (AnonKyc) stores 0.
 export async function recordQuotes(db, quotes) {
   const ok = quotes.filter((q) => q && q.ok);
   if (ok.length === 0) return 0;
   await db.batch(ok.map((q) => db
     .prepare('INSERT OR REPLACE INTO price_points (ts, venue, label, price, vol_base, vol_usd, high, low, change_pct) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(q.ts, q.venue, q.label, q.price, q.volBase, q.volUsd, q.high, q.low, q.changePct)));
+    .bind(q.ts, q.venue, q.label, q.price, q.volBase, q.volUsd, q.high, q.low, q.changePct ?? 0)));
   return ok.length;
 }
 
