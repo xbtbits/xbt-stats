@@ -45,6 +45,9 @@
   box.style.setProperty('--ticker-shift', `${-span * PITCH}px`);
   box.style.setProperty('--ticker-steps', String(span));
   box.style.setProperty('--ticker-time', `${span * STEP_MS}ms`);
+  // Phase from the clock, so after a tab change the new page's ticker carries on where the
+  // last one was instead of starting over.
+  box.style.setProperty('--ticker-delay', `${-(Date.now() % (span * STEP_MS))}ms`);
 
   function draw() {
     const dpr = Math.max(1, Math.round(window.devicePixelRatio || 1));
@@ -69,16 +72,12 @@
     }
   }
 
-  // Drawn once the page has loaded (fonts included), so measuring the header never forces
-  // an early layout while the page is still filling in; redrawn when the header resizes.
+  // Drawn at once (so a page change shows it straight away), again whenever the header resizes.
+  draw();
   let last = '';
-  const start = () => {
-    new ResizeObserver(() => {
-      const key = `${document.documentElement.clientWidth}x${header.offsetHeight}`;
-      if (key !== last) { last = key; draw(); }
-    }).observe(header);
-    still.addEventListener('change', draw);
-  };
-  if (document.readyState === 'complete') start();
-  else window.addEventListener('load', start, { once: true });
+  new ResizeObserver(() => {
+    const key = `${document.documentElement.clientWidth}x${header.offsetHeight}`;
+    if (key !== last) { last = key; draw(); }
+  }).observe(header);
+  still.addEventListener('change', draw);
 })();

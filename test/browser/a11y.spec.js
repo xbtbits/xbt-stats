@@ -272,3 +272,28 @@ test('tabs do not magnify with Reduce Motion', async ({ browser }) => {
   expect(Math.round((await nodes.boundingBox()).width)).toBe(Math.round(box.width));
   await page.close();
 });
+
+test('changing tabs uses a smooth page change, and not with Reduce Motion', async ({ browser }) => {
+  for (const [motion, expected] of [['no-preference', 'yes'], ['reduce', 'no']]) {
+    const page = await browser.newPage({ reducedMotion: motion });
+    await page.goto('/');
+    await page.evaluate(() => addEventListener('pageswap', (e) => sessionStorage.setItem('vt', e.viewTransition ? 'yes' : 'no')));
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Charts' }).click();
+    await expect(page).toHaveURL(/\/charts$/);
+    expect(await page.evaluate(() => sessionStorage.getItem('vt'))).toBe(expected);
+    await page.close();
+  }
+});
+
+test('the ticker carries on across a page change instead of starting over', async ({ page }) => {
+  // Its place in the loop comes from the clock, so every page shows it at the same spot.
+  await page.goto('/');
+  const off = await page.evaluate(() => {
+    const anim = document.querySelector('.ticker canvas').getAnimations()[0];
+    const { duration: loop, delay } = anim.effect.getTiming();
+    const fromClock = Date.now() % loop;
+    const d = Math.abs(((anim.currentTime - delay) % loop) - fromClock); // delay is negative: the head start
+    return Math.min(d, loop - d);
+  });
+  expect(off).toBeLessThan(500);
+});

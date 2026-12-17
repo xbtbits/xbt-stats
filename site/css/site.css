@@ -44,9 +44,22 @@ a { color: var(--gold); text-underline-offset: 0.2em; }
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 84px, #000 calc(100% - 84px), transparent);
   mask-image: linear-gradient(90deg, transparent, #000 84px, #000 calc(100% - 84px), transparent);
 }
-.ticker canvas { display: block; animation: ticker var(--ticker-time, 10s) steps(var(--ticker-steps, 1)) infinite; }
+.ticker canvas { display: block; animation: ticker var(--ticker-time, 10s) steps(var(--ticker-steps, 1)) var(--ticker-delay, 0s) infinite; }
 @keyframes ticker { to { transform: translateX(var(--ticker-shift, 0)); } }
 @media (prefers-reduced-motion: reduce) { .ticker canvas { animation: none; } }
+
+/* Smooth page changes between tabs (cross-document View Transitions; browsers without them
+   just load the page). The page content fades out and rises in; the header, ticker and grid
+   are the same on every page, so they cross-fade into themselves and look still. */
+@view-transition { navigation: auto; }
+main { view-transition-name: page; }
+::view-transition-group(root) { animation-duration: 220ms; }
+::view-transition-group(page) { animation: none; }
+::view-transition-old(page) { animation: 120ms ease-in both page-out; }
+::view-transition-new(page) { animation: 280ms cubic-bezier(.2, .8, .2, 1) 60ms both page-in; }
+@keyframes page-out { to { opacity: 0; } }
+@keyframes page-in { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
 .wordmark {
   font-family: var(--cyber); font-weight: 400; font-size: 1rem; text-transform: uppercase; text-decoration: none; letter-spacing: 0.12em;
   background: var(--gold-text);

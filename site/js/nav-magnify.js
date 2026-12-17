@@ -3,7 +3,7 @@
 // Transforms only, so the page never reflows. Mouse and trackpad only (phones keep plain tabs);
 // off with Reduce Motion.
 (() => {
-  const MAX = 1.22; // size of the tab right under the pointer
+  const MAX = 1.2; // size of the tab right under the pointer
   const REACH = 80; // px: how far the growth spreads to the neighbours
   const nav = document.querySelector('.nav');
   if (!nav) return;
