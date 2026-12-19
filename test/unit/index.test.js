@@ -380,3 +380,15 @@ test('every 5th minute the explorers\' price is stored, and it picks the market 
   const stale = await buildPrice(env.DB, later + 1000, null);
   assert.deepEqual([stale.usd, stale.picked, stale.pickedBy], [849.52, 'NonKYC XBT/USDT', 'volume']);
 });
+
+test('price history with markets=1 adds each market\'s line on short ranges only', async () => {
+  const { worker, env, ctx, pending, get } = setup();
+  await worker.scheduled({ scheduledTime: NOW, cron: '* * * * *' }, env, ctx);
+  await Promise.all(pending);
+  const day = await (await get('/api/history?series=price&range=1d&markets=1')).json();
+  assert.deepEqual(day.markets.map((m) => [m.label, m.points.length > 0]), [['NonKYC XBT/USDT', true], ['AnonKyc XBT/USDC', true]]);
+  assert.equal((await (await get('/api/history?series=price&range=1d')).json()).markets, undefined);
+  const year = await get('/api/history?series=price&range=1y&markets=1');
+  assert.equal(year.status, 200);
+  assert.equal((await year.json()).markets, undefined);
+});

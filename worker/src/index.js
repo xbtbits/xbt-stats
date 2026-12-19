@@ -1,7 +1,7 @@
 import { refreshSnapshot, storedSnapshot } from './snapshot.js';
 import { chainHistory, CHAIN_SERIES, CHAIN_RANGES } from './history.js';
 import {
-  priceHistory, PRICE_RANGES, getHealth, recordQuotes, updatePriceSummary, rollup, recordHealth, refreshSeries24h, statsFromSeries,
+  priceHistory, marketHistory, MARKET_RANGES, PRICE_RANGES, getHealth, recordQuotes, updatePriceSummary, rollup, recordHealth, refreshSeries24h, statsFromSeries,
 } from './store.js';
 import { fetchQuotes, fetchReference } from './price.js';
 import { backfillOnce } from './backfill.js';
@@ -101,11 +101,17 @@ export function createWorker({ fetchFn, now = () => Date.now() }) {
           const range = url.searchParams.get('range');
           // v2: pools gained 24h/1w/1m ranges and DATUM fields; v3: price history repaired after the
           // Neoxa freeze (2026-12-04). Bumping the version skips answers cached before.
-          const key = `${url.origin}/api/history?series=${series}&range=${range}&v=3`;
+          // `markets=1` (price, 1H to 1M only) adds each market's own line: { venue, label, points }.
+          const markets = url.searchParams.get('markets') === '1' && series === 'price' && MARKET_RANGES.includes(range);
+          const key = `${url.origin}/api/history?series=${series}&range=${range}&v=3${markets ? '&markets=1' : ''}`;
           if (series === 'price' && PRICE_RANGES.includes(range)) {
-            return await cachedJson(key, PRICE_TTL[range] ?? 3600, async () => ({
-              series, range, source: 'recorded', points: await priceHistory(env.DB, range, Math.floor(nowMs / 1000)),
-            }), ctx);
+            return await cachedJson(key, PRICE_TTL[range] ?? 3600, async () => {
+              const nowSec = Math.floor(nowMs / 1000);
+              return {
+                series, range, source: 'recorded', points: await priceHistory(env.DB, range, nowSec),
+                ...(markets ? { markets: await marketHistory(env.DB, range, nowSec) } : {}),
+              };
+            }, ctx);
           }
           if (CHAIN_SERIES.includes(series) && CHAIN_RANGES.includes(range)) {
             return await cachedJson(key, CHAIN_TTL[range] ?? 3600,

@@ -21,7 +21,7 @@ const FINGER_GAP = 36; // px between a fingertip and the tooltip above it
 
 // Hover tooltip: value, change from the first point of the loaded range, one line per
 // extra series (moving averages, other counts), and date.
-function makeTooltip(container, { format, changeFormat, first, extras = [] }) {
+function makeTooltip(container, { format, changeFormat, first, extras = [], mainName = null }) {
   const tip = el('div', 'chart-tip');
   const value = el('div', 'chart-tip-value num');
   const delta = el('div', 'chart-tip-change num');
@@ -40,7 +40,7 @@ function makeTooltip(container, { format, changeFormat, first, extras = [] }) {
     const x = i == null ? null : u.data[0][i];
     const y = i == null ? null : u.data[1][i];
     if (i == null || y == null || u.cursor.left == null || u.cursor.left < 0) { hide(); return; }
-    value.textContent = format(y);
+    value.textContent = mainName ? `${mainName} ${format(y)}` : format(y);
     const c = changeLine(y - first, first ? ((y - first) / first) * 100 : NaN, changeFormat);
     delta.textContent = c.text;
     delta.dataset.dir = c.dir;
@@ -71,45 +71,72 @@ function makeTooltip(container, { format, changeFormat, first, extras = [] }) {
 const TAG_FALLBACK_CLEARANCE = 16; // px, until the tag has rendered
 const TAG_PAD = 6;
 
-// Gold box on the value axis at the height of the last point.
-function makeTag(container, axisFormat) {
+const lastValue = (ys) => { for (let i = ys.length - 1; i >= 0; i -= 1) if (ys[i] != null) return ys[i]; return null; };
+const NARROW = window.matchMedia('(max-width: 699px)'); // phones: tags show the value only (names are in the legend)
+
+// Box on the value axis at the height of a series' last point: gold for the main line;
+// market lines get their own colour and a name ("NonKYC 236.02", or the value alone on phones).
+function makeTag(container, axisFormat, { idx = 1, name = null, color = null } = {}) {
   const tag = el('div', 'chart-tag num');
+  if (color) tag.style.background = color;
   container.append(tag);
-  function update(u) {
-    const ys = u.data[1];
-    const last = ys[ys.length - 1];
-    if (last == null) { tag.hidden = true; return; }
+  const text = (v) => (name && !NARROW.matches ? `${name} ${axisFormat(v)}` : axisFormat(v));
+  let y = null; // px from the top of the container, centre of the tag
+  // Step 1: text and wanted height. Step 2 (place): the final top, after tags are pushed apart.
+  function measure(u) {
+    const last = lastValue(u.data[idx]);
+    if (last == null) { tag.hidden = true; y = null; return null; }
     tag.hidden = false;
-    tag.textContent = axisFormat(last);
+    tag.textContent = text(last);
     const box = container.getBoundingClientRect();
     const over = u.over.getBoundingClientRect();
-    const y = over.top - box.top + u.valToPos(last, 'y');
-    const top = Math.max(0, Math.min(y - tag.offsetHeight / 2, box.height - tag.offsetHeight));
-    const left = over.right - box.left;
-    tag.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    y = over.top - box.top + u.valToPos(last, 'y');
+    return { tag: api, y, h: tag.offsetHeight };
   }
-  // Width the tag needs for `text`, padding included (it sits in the value-axis column).
-  function widthFor(text) {
+  function place(u, top) {
+    const box = container.getBoundingClientRect();
+    const over = u.over.getBoundingClientRect();
+    const t = Math.max(0, Math.min(top, box.height - tag.offsetHeight));
+    tag.style.transform = `translate(${Math.round(over.right - box.left)}px, ${Math.round(t)}px)`;
+  }
+  // Width the tag needs for value `v`, padding included (it sits in the value-axis column).
+  function widthFor(v) {
     const cs = getComputedStyle(tag);
     // Built by hand: cs.font is empty when font-variant-numeric is set (as on .num).
     const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    const spacing = (parseFloat(cs.letterSpacing) || 0) * text.length;
-    return textWidth(text, font) + spacing + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+    const t = text(v);
+    const spacing = (parseFloat(cs.letterSpacing) || 0) * t.length;
+    return textWidth(t, font) + spacing + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
   }
   // Hide the axis label within half the tag's height (plus a margin) of it.
   function clearance() {
     const h = tag.hidden ? 0 : tag.offsetHeight;
     return h > 0 ? h / 2 + TAG_PAD : TAG_FALLBACK_CLEARANCE;
   }
-  return { update, clearance, widthFor, remove() { tag.remove(); } };
+  const api = { idx, measure, place, clearance, widthFor, remove() { tag.remove(); } };
+  return api;
+}
+
+// Lay out every tag at its line's height, pushed apart so none overlaps another.
+function placeTags(u, tags) {
+  const wanted = tags.map((t) => t.measure(u)).filter(Boolean).sort((a, b) => a.y - b.y);
+  let floor = -Infinity;
+  for (const w of wanted) {
+    const top = Math.max(w.y - w.h / 2, floor);
+    w.tag.place(u, top);
+    floor = top + w.h + 2;
+  }
 }
 
 // `extras`: more lines on the same axes, each { label, stroke, values (one per point),
-// dash?, format? }. Moving averages (`mas`) are drawn through the same mechanism.
+// dash?, format?, width?, tag? }; `tag: true` gives the line its own name tag on the axis.
+// Moving averages (`mas`) are drawn through the same mechanism. `mainName` names the gold
+// tag and the tooltip's main value (used when market lines are shown: "Price Ave").
 // The main line is filled underneath with LED blocks (led-fill.js); `ledStrength` scales
 // their brightness (0.5 calms very spiky series).
 export function lineChart(container, points, {
   label, format, axisFormat = format, changeFormat, log = false, mas = [], extras = [], height = 320, ledStrength = 1, trimAxis = false, stepped = false,
+  mainName = null,
 }) {
   const axisLabel = trimAxis ? (v) => trimZeros(axisFormat(v)) : axisFormat;
   const xs = points.map((p) => p[0]);
@@ -119,8 +146,9 @@ export function lineChart(container, points, {
     ...extras,
   ];
   const axis = { stroke: INK, grid: { stroke: GRID, width: 1 }, ticks: { stroke: GRID, width: 1 }, font: FONT };
-  const tooltip = makeTooltip(container, { format, changeFormat, first: ys[0], extras: lines });
-  const tag = makeTag(container, axisFormat);
+  const tooltip = makeTooltip(container, { format, changeFormat, first: ys[0], extras: lines, mainName });
+  const tags = [makeTag(container, axisFormat, { name: mainName }),
+    ...lines.map((s, k) => (s.tag ? makeTag(container, axisFormat, { idx: 2 + k, name: s.label, color: s.stroke }) : null)).filter(Boolean)];
   const chart = new window.uPlot({
     width: Math.max(280, container.clientWidth),
     height,
@@ -130,9 +158,11 @@ export function lineChart(container, points, {
       // Just wide enough for the widest label or the gold value tag, so phones keep the plot wide.
       size: (u, values) => {
         const labelW = Math.max(0, ...(values ?? []).filter(Boolean).map((v) => textWidth(v, FONT)));
-        const ys = u.data?.[1]; // not set yet on uPlot's first layout pass
-        const last = ys?.[ys.length - 1];
-        const tagW = last == null ? 0 : tag.widthFor(axisFormat(last));
+        // u.data is not set yet on uPlot's first layout pass.
+        const tagW = Math.max(0, ...tags.map((t) => {
+          const last = u.data?.[t.idx] ? lastValue(u.data[t.idx]) : null;
+          return last == null ? 0 : t.widthFor(last);
+        }));
         // The tag may hang into the card's padding beside the chart, keeping 6px clear of its edge.
         const card = container.closest('.card');
         const room = card ? card.getBoundingClientRect().right - container.getBoundingClientRect().right - 6 : 0;
@@ -141,9 +171,13 @@ export function lineChart(container, points, {
       },
       ...(log ? { splits: (u, i, lo, hi) => logSplits(lo, hi) } : {}),
       values: (u, vals) => {
-        const last = u.data[1][u.data[1].length - 1];
-        const tagPos = last == null ? null : u.valToPos(last, 'y');
-        return labelsClearOfTag(vals, vals.map((v) => u.valToPos(v, 'y')), tagPos, tag.clearance(), axisLabel);
+        const positions = vals.map((v) => u.valToPos(v, 'y'));
+        // A label is blanked when any tag would cover it.
+        return tags.reduce((labels, t) => {
+          const last = lastValue(u.data[t.idx]);
+          const clear = labelsClearOfTag(vals, positions, last == null ? null : u.valToPos(last, 'y'), t.clearance(), () => 'x');
+          return labels.map((l, i) => (clear[i] === '' ? '' : l));
+        }, vals.map(axisLabel));
       },
     }],
     series: [{}, {
@@ -156,7 +190,7 @@ export function lineChart(container, points, {
     }))],
     legend: { show: false },
     cursor: { x: true, y: true, points: { size: 9, width: 2, fill: GOLD, stroke: '#0a0a0a' } },
-    hooks: { setCursor: [(u) => tooltip.update(u)], draw: [(u) => tag.update(u)], drawAxes: [(u) => drawLedFill(u, ledStrength, stepped)] },
+    hooks: { setCursor: [(u) => tooltip.update(u)], draw: [(u) => placeTags(u, tags)], drawAxes: [(u) => drawLedFill(u, ledStrength, stepped)] },
   }, [xs, ys, ...lines.map((s) => s.values)], container);
   container.dataset.seriesCount = String(chart.series.length);
   const leave = () => tooltip.hide();
@@ -185,7 +219,7 @@ export function lineChart(container, points, {
       chart.over.removeEventListener('mouseleave', leave);
       chart.destroy();
       tooltip.remove();
-      tag.remove();
+      for (const t of tags) t.remove();
     },
   };
 }
@@ -200,9 +234,28 @@ function rangeSeconds(range, nowSec) {
   return RANGE_SECONDS[range];
 }
 
+// Ranges with market lines (the raw prices behind them are kept 30 days).
+const MARKET_RANGES = ['1h', '1d', '7d', '1m'];
+const MARKET_FALLBACK_COLORS = ['#ff4d4d', '#4cd964', '#c792ea'];
+
+// A market's points placed on the main line's times: the nearest point within 3/4 of the
+// market's own usual spacing, else nothing, so a gap (a paused market) stays a gap.
+export function alignTo(xs, points) {
+  if (points.length < 2) return xs.map(() => null);
+  const steps = points.slice(1).map((p, i) => p[0] - points[i][0]).sort((a, b) => a - b);
+  const tol = Math.max(60, steps[Math.floor(steps.length / 2)] * 0.75);
+  let j = 0;
+  return xs.map((x) => {
+    while (j < points.length - 1 && Math.abs(points[j + 1][0] - x) <= Math.abs(points[j][0] - x)) j += 1;
+    return Math.abs(points[j][0] - x) <= tol ? points[j][1] : null;
+  });
+}
+
 // `extendToNow`: for step series (difficulty only changes at retargets), carry the last
 // value flat to the present so the chart ends today like the others.
-export function mountRangeChart(section, { series, label, format, axisFormat, changeFormat, defaultRange, noteOnAll = false, ledStrength = 1, extendToNow = false, thin = false, trimAxis = false, stepped = false }) {
+// `markets`: { venueId: colour } turns on the [data-markets] button: each market's own
+// line over the gold average, on 1H to 1M.
+export function mountRangeChart(section, { series, label, format, axisFormat, changeFormat, defaultRange, noteOnAll = false, ledStrength = 1, extendToNow = false, thin = false, trimAxis = false, stepped = false, markets = null }) {
   const plot = section.querySelector('.plot');
   const summary = section.querySelector('.chart-summary');
   let note = section.querySelector('.chart-note');
@@ -226,7 +279,17 @@ export function mountRangeChart(section, { series, label, format, axisFormat, ch
   let range = buttons.some((b) => b.dataset.range === saved.range) ? saved.range : defaultRange;
   let log = Boolean(logButton && saved.log);
   logButton?.setAttribute('aria-pressed', String(log));
-  const savePrefs = () => savePref(prefKey, { range, log, ma: [...maOn] });
+  const marketsButton = markets ? section.querySelector('[data-markets]') : null;
+  let marketsOn = Boolean(marketsButton && saved.markets);
+  marketsButton?.setAttribute('aria-pressed', String(marketsOn));
+  let marketLines = []; // [{ venue, label, points }] from the last load with markets
+  const legend = el('p', 'chart-legend');
+  legend.hidden = true;
+  const marketsNote = el('p', 'chart-markets-note');
+  marketsNote.hidden = true;
+  if (marketsButton) plot.after(legend, marketsNote);
+  const wantMarkets = () => marketsOn && MARKET_RANGES.includes(range);
+  const savePrefs = () => savePref(prefKey, { range, log, ma: [...maOn], ...(marketsButton ? { markets: marketsOn } : {}) });
   let points = [];
   let chart = null;
   let request = 0;
@@ -244,12 +307,39 @@ export function mountRangeChart(section, { series, label, format, axisFormat, ch
       }));
       // `thin`: very spiky series are averaged to about one point per 2 px so the trend shows.
       const shown = thin ? bucketAverage(usable, Math.floor(plot.clientWidth / 2)) : usable;
-      chart = lineChart(plot, shown, { label, format, axisFormat, changeFormat, log, mas, ledStrength, trimAxis, stepped });
+      const xs = shown.map((p) => p[0]);
+      const lines = wantMarkets() ? marketLines.filter((m) => m.points.length > 1).map((m, k) => ({
+        label: m.label.split(' ')[0], // "NonKYC"
+        stroke: markets[m.venue] ?? MARKET_FALLBACK_COLORS[k % MARKET_FALLBACK_COLORS.length],
+        width: 2,
+        tag: true,
+        values: alignTo(xs, log ? m.points.filter((p) => p[1] > 0) : m.points),
+      })) : [];
+      chart = lineChart(plot, shown, {
+        label, format, axisFormat, changeFormat, log, mas, ledStrength, trimAxis, stepped, extras: lines, mainName: lines.length ? 'Price Ave' : null,
+      });
       updateMaNote(usable, mas);
+      updateLegend(lines);
     }
+    if (usable.length < 2) updateLegend([]);
     if (usable.length < 2) maNote.hidden = true;
     summary.textContent = summarize(label, points, format);
     updateNote();
+  }
+
+  // Names under the chart for each line's colour (the tags on phones show values only).
+  function updateLegend(lines) {
+    legend.hidden = lines.length === 0;
+    const item = (name, color) => {
+      const span = el('span', 'legend-item');
+      const sw = el('span', 'legend-swatch');
+      sw.style.background = color;
+      span.append(sw, name);
+      return span;
+    };
+    legend.replaceChildren(...(lines.length ? [item('Price Ave (all markets)', '#eab448'), ...lines.map((l) => item(l.label, l.stroke))] : []));
+    marketsNote.hidden = !(marketsOn && !MARKET_RANGES.includes(range));
+    marketsNote.textContent = marketsNote.hidden ? '' : 'Market lines cover 1H, 1D, 7D and 1M.';
   }
 
   // Say so when an enabled moving average has nothing to draw in the visible range.
@@ -286,7 +376,7 @@ export function mountRangeChart(section, { series, label, format, axisFormat, ch
     note.hidden = true;
     let data;
     try {
-      data = await getHistory(series, range);
+      data = await getHistory(series, range, { markets: wantMarkets() });
     } catch {
       if (mine !== request) return;
       points = [];
@@ -300,6 +390,7 @@ export function mountRangeChart(section, { series, label, format, axisFormat, ch
     }
     if (mine !== request) return;
     points = data.points;
+    marketLines = data.markets ?? [];
     const nowSec = Math.floor(Date.now() / 1000);
     if (extendToNow && points.length && points.at(-1)[0] < nowSec) points = [...points, [nowSec, points.at(-1)[1]]];
     draw();
@@ -312,6 +403,14 @@ export function mountRangeChart(section, { series, label, format, axisFormat, ch
     logButton.setAttribute('aria-pressed', String(log));
     savePrefs();
     draw();
+  });
+
+  marketsButton?.addEventListener('click', () => {
+    marketsOn = !marketsOn;
+    marketsButton.setAttribute('aria-pressed', String(marketsOn));
+    savePrefs();
+    if (wantMarkets() && marketLines.length === 0) load(); // fetch the market lines once
+    else draw();
   });
 
   async function setMa(b, on) {

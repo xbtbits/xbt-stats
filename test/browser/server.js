@@ -26,7 +26,9 @@ createServer(async (req, res) => {
     if (url.pathname === '/api/history') {
       const series = url.searchParams.get('series') ?? '';
       if (!/^[a-z]+$/.test(series)) return send(res, 400, 'text/plain', 'bad series');
-      return send(res, 200, TYPES['.json'], await readFile(join(fixtures, `history-${series}.json`)));
+      // markets=1: real NonKYC and AnonKyc lines (24 hours of 2026-12-18/19, the hour NonKYC was paused included).
+      const markets = series === 'price' && url.searchParams.get('markets') === '1' ? '-markets' : '';
+      return send(res, 200, TYPES['.json'], await readFile(join(fixtures, `history-${series}${markets}.json`)));
     }
     let path = url.pathname.endsWith('/') ? `${url.pathname}index.html` : url.pathname;
     if (!extname(path)) path += '.html';

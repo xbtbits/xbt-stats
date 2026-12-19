@@ -60,7 +60,7 @@ for (const path of ['/']) {
     await page.clock.setFixedTime(FRESH);
     await page.goto(path);
     const buttons = page.locator('#price-chart .chart-head button');
-    await expect(buttons).toHaveText(['1H', '1D', '7D', '1M', '3M', 'YTD', '1Y', '5Y', '10Y', 'ALL', '50 MA', '200 MA', 'LOG']);
+    await expect(buttons).toHaveText(['1H', '1D', '7D', '1M', '3M', 'YTD', '1Y', '5Y', '10Y', 'ALL', '50 MA', '200 MA', 'MARKETS', 'LOG']);
     const ranges = await page.locator('#price-chart [data-range]').evaluateAll((bs) => bs.map((b) => b.dataset.range));
     expect(ranges).toEqual(['1h', '1d', '7d', '1m', '3m', 'ytd', '1y', '5y', '10y', 'all']);
     await expect(page.locator('#price-chart [data-range="1d"]')).toHaveAttribute('aria-pressed', 'true');
@@ -181,6 +181,53 @@ test('an MA with too little history says when it becomes available, and toggling
   await page.locator('#price-chart [data-ma="200"]').click();
   await expect(page.locator('#price-chart .chart-ma-note')).toBeHidden();
   expect(priceRequests).toBe(before);
+});
+
+test('MARKETS adds a red NonKYC and a green AnonKyc line with name tags, the gold tag reads Price Ave', async ({ page }) => {
+  await page.clock.setFixedTime(FRESH);
+  await page.goto('/');
+  const plot = page.locator('#price-chart .plot');
+  await expect(plot).toHaveAttribute('data-series-count', '2');
+  const btn = page.locator('#price-chart [data-markets]');
+  await btn.click();
+  await expect(btn).toHaveAttribute('aria-pressed', 'true');
+  await expect(plot).toHaveAttribute('data-series-count', '4');
+  await expect(plot.locator('.chart-tag')).toHaveText(['Price Ave 237.49', 'NonKYC 236.02', 'AnonKyc 293.15']);
+  const colors = await plot.locator('.chart-tag').evaluateAll((ts) => ts.map((t) => getComputedStyle(t).backgroundColor));
+  expect(colors.slice(1)).toEqual(['rgb(255, 77, 77)', 'rgb(76, 217, 100)']);
+  // Tags never overlap.
+  const boxes = await plot.locator('.chart-tag').evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect()).map((r) => [r.top, r.bottom]).sort((a, b) => a[0] - b[0]));
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i][0]).toBeGreaterThanOrEqual(boxes[i - 1][1]);
+  await expect(page.locator('#price-chart .chart-legend')).toHaveText('Price Ave (all markets)NonKYCAnonKyc');
+  await plot.locator('.u-over').hover();
+  await expect(page.locator('#price-chart .chart-tip')).toContainText(/Price Ave \$[\d,]+\.\d{2}/);
+  await expect(page.locator('#price-chart .chart-tip')).toContainText(/NonKYC \$[\d,]+\.\d{2}/);
+  // Remembered across visits; off again removes the lines and the legend.
+  await page.reload();
+  await expect(plot).toHaveAttribute('data-series-count', '4');
+  await btn.click();
+  await expect(plot).toHaveAttribute('data-series-count', '2');
+  await expect(plot.locator('.chart-tag')).toHaveText(['237.49']);
+  await expect(page.locator('#price-chart .chart-legend')).toBeHidden();
+});
+
+test('MARKETS on a long range says which ranges have market lines', async ({ page }) => {
+  await page.clock.setFixedTime(FRESH);
+  await page.goto('/');
+  await page.locator('#price-chart [data-markets]').click();
+  await page.locator('#price-chart [data-range="1y"]').click();
+  await expect(page.locator('#price-chart .chart-markets-note')).toHaveText('Market lines cover 1H, 1D, 7D and 1M.');
+  await expect(page.locator('#price-chart .plot')).toHaveAttribute('data-series-count', '2');
+});
+
+test('on a phone the market tags show values only, and the button row still fits', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(FRESH);
+  await page.goto('/');
+  await page.locator('#price-chart [data-markets]').click();
+  await expect(page.locator('#price-chart .plot .chart-tag')).toHaveText(['237.49', '236.02', '293.15']);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(overflow).toBe(false);
 });
 
 test('pool numbers sit under a "Share · Blocks" column label', async ({ page }) => {

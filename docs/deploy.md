@@ -57,6 +57,21 @@ When the markets are more than 10% apart, the one closest to the explorers' USD 
 
 History: Neoxa's feed froze at $199 on 2026-12-01 while NonKYC renamed its pair from `BTCB2_USDT` to `XBT_USDT` (same coin), so the site showed a flat $199 until 2026-12-04. Neoxa was removed and the frozen hours were refilled from NonKYC's hourly closes. If a pair is renamed again, check the exchange's asset page names the BLAKE2b chain before switching.
 
+## Market lines on the price chart (MARKETS button)
+
+The dashboard's MARKETS button draws each market's own price (red NonKYC, green AnonKyc) over the gold average, which is labelled "Price Ave" while they show. It covers 1H, 1D, 7D and 1M only (`markets=1` on `/api/history?series=price`). Where the lines come from:
+- 1H: raw rows in `price_points`.
+- 1D: `series:24h:markets` in kv, written by the same 5-minute scan as `series:24h` (no extra rows read).
+- 7D and 1M: the `price_hourly_venue` table (one row per market per hour), filled by the 5-minute rollup. The first rollup after deploy copies every older hour still in the raw rows, once (kv row `backfill:venueHourly`).
+
+**Before deploying the first version with market lines, create the table** (every statement in the schema is `IF NOT EXISTS`, so this changes nothing else):
+```bash
+npx wrangler d1 execute xbt-stats --remote --file=worker/schema.sql
+```
+Without it the 5-minute price work fails (`5-minute price work failed` in `npx wrangler tail`) and the 24h stats stop updating.
+
+D1 cost: about 360 more rows read every 5th minute (the per-market hourly roll-up, about 0.1 million a day), plus about 90,000 once for the first fill.
+
 ## Mempool chart long ranges
 
 The explorer's mempool statistics have no "all" interval, so the Mempool chart's YTD, 1Y, 5Y, 10Y and ALL use the shortest interval that reaches back to the BLAKE2b switch (`statsInterval` in `worker/src/history.js`): 3m, then 6m (from 2026-11-26), 1y (from 2027-02-25), and so on up to the explorer's longest, 4y. Nothing to change by hand until the chain is about four years old.

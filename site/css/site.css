@@ -150,7 +150,7 @@ h2 { font-family: var(--cyber); font-size: 0.6875rem; font-weight: 400; letter-s
 .chart-stats dd[data-dir="down"] { color: var(--down); }
 .price-chart { border-top: 1px solid var(--edge); padding-top: 12px; }
 .price-chart .chart-head { padding-inline: 20px; }
-.price-chart .chart-note, .price-chart .chart-ma-note { padding-inline: 20px; font-size: 0.8125rem; }
+.price-chart .chart-note, .price-chart .chart-ma-note, .price-chart .chart-markets-note { padding-inline: 20px; font-size: 0.8125rem; }
 .source-line { color: var(--ink-faint); font-size: 0.75rem; margin: 0; padding: 0.6rem 20px 14px; }
 
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 2rem; }
@@ -193,10 +193,22 @@ td.num.left { text-align: left; }
 /* A visible chart title gets its own line; range buttons start under it at the left edge */
 .chart-head-titled > h2 { flex: 1 0 100%; margin-bottom: 0; }
 .chart-tools { display: flex; align-items: center; gap: 0.4rem; margin-left: auto; }
+.chart-tools .tab { white-space: nowrap; } /* "50 MA" never breaks onto two lines */
+@media (max-width: 480px) { /* four tools on a phone: tighter, so the row fits one line */
+  .chart-tools { gap: 0.15rem; }
+  .chart-tools .tab { padding-inline: 6px; }
+  .tab-ma::before, .tab-markets::before { width: 10px; margin-right: 4px; }
+}
 .tab-ma::before { content: ""; display: inline-block; width: 14px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2px dashed var(--ma, currentColor); }
 .tab-ma[data-ma="50"] { --ma: rgba(250, 250, 250, 0.75); }
 .tab-ma[data-ma="200"] { --ma: #7fb3ff; }
 .tab-ma[aria-pressed="true"]::before { border-top-color: #0a0a0a; }
+.tab-markets::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; background: linear-gradient(90deg, #ff4d4d 50%, #4cd964 50%); }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; margin: 0.6rem 0 0; font-size: 0.875rem; color: var(--ink-soft); }
+.chart-legend[hidden] { display: none; }
+.legend-item { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
+.legend-swatch { display: inline-block; width: 14px; height: 4px; border-radius: 2px; }
+.price-chart .chart-legend { padding-inline: 20px; }
 .chart-tip-ma { color: var(--ink-soft); font-size: 0.75rem; }
 .chart-tip-ma[hidden] { display: none; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
@@ -221,7 +233,7 @@ td.num.left { text-align: left; }
 .chart-tag { padding: 2px 6px; border-radius: 3px; background: var(--gold); color: #0a0a0a; font-size: 0.6875rem; line-height: 1.4; white-space: nowrap; }
 @media (max-width: 699px) { .chart-tag { font-size: 0.625rem; padding: 2px 4px; letter-spacing: 0; } } /* phones: the tag sets the axis width, keep it compact */
 .chart-empty { color: var(--ink-faint); padding: 2rem 0; text-align: center; }
-.chart-summary, .chart-note, .chart-ma-note { color: var(--ink-faint); font-size: 0.875rem; margin: 0.6rem 0 0; }
+.chart-summary, .chart-note, .chart-ma-note, .chart-markets-note { color: var(--ink-faint); font-size: 0.875rem; margin: 0.6rem 0 0; }
 .chart-summary:empty::before { content: "\a0"; } /* hold its line before the chart's data */
 
 .counters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 1.5rem; padding: 0.4rem 0; }
@@ -271,7 +283,7 @@ td.num.left { text-align: left; }
   .price-stats div, .chart-stats div { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0.3rem; }
   .price-stats dt, .chart-stats dt { align-self: end; }
   .price-stats dd, .chart-stats dd { align-self: start; }
-  .price-top, .price-chart .chart-head, .price-chart .chart-note, .price-chart .chart-ma-note { padding-inline: 16px; }
+  .price-top, .price-chart .chart-head, .price-chart .chart-note, .price-chart .chart-ma-note, .price-chart .chart-markets-note, .price-chart .chart-legend { padding-inline: 16px; }
   .source-line { padding-inline: 16px; }
   .fig { margin-inline: 16px; }
   .tabs { gap: 2px; }

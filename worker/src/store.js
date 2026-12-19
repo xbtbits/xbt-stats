@@ -1,10 +1,12 @@
 import { ValidationError } from './validate.js';
-import { aggregate, freshReference } from './price.js';
+import { aggregate, freshReference, VENUES } from './price.js';
 
 const DAY = 86_400;
 const AGG = 'SELECT ts, SUM(price * MAX(vol_usd, 1)) / SUM(MAX(vol_usd, 1)) AS price FROM price_points';
 const SUMMARY_KEY = 'price:summary';
 const SERIES_KEY = 'series:24h';
+const MARKETS_SERIES_KEY = 'series:24h:markets';
+const VENUE_HOURLY_FILLED_KEY = 'backfill:venueHourly';
 // The last three ('30d' = '1m', '3m', '10y') stay accepted as aliases: the v1 API is additive-only.
 export const PRICE_RANGES = ['1h', '1d', '7d', '1m', 'ytd', '1y', '5y', 'all', '30d', '3m', '10y'];
 const SPAN_DAYS = { '7d': 7, '30d': 30, '1m': 30, '3m': 90, '1y': 365, '5y': 1825, '10y': 3650 };
@@ -42,19 +44,42 @@ export async function rollup(db, nowSec) {
     `INSERT OR REPLACE INTO price_daily (ts, price)
      SELECT (ts / 86400) * 86400 AS d, AVG(price) FROM price_hourly WHERE ts >= ? AND ts < ? GROUP BY d`,
   ).bind(todayStart - 2 * DAY, todayStart).run();
+  // The same hours per market, for the chart's market lines.
+  await db.prepare(
+    `INSERT OR REPLACE INTO price_hourly_venue (ts, venue, price)
+     SELECT (ts / 3600) * 3600 AS h, venue, AVG(price) FROM price_points WHERE ts >= ? AND ts < ? GROUP BY h, venue`,
+  ).bind(hourStart - 3 * 3600, hourStart).run();
+  // Once: every older hour still in the raw rows (up to 30 days), so 7D and 1M have market lines at once.
+  if (!(await getJson(db, VENUE_HOURLY_FILLED_KEY))) {
+    await db.prepare(
+      `INSERT OR IGNORE INTO price_hourly_venue (ts, venue, price)
+       SELECT (ts / 3600) * 3600 AS h, venue, AVG(price) FROM price_points WHERE ts < ? GROUP BY h, venue`,
+    ).bind(hourStart - 3 * 3600).run();
+    await putJson(db, VENUE_HOURLY_FILLED_KEY, { at: nowSec });
+  }
   await db.prepare('DELETE FROM price_points WHERE ts < ?').bind(nowSec - 30 * DAY).run();
 }
 
 // One query, every 5th minute: the last 24 hours as volume-weighted 5-minute buckets,
 // each drawn at its last sample's time. Stored in kv so 1d charts and the window
 // stats never rescan the raw rows.
+// The same scan, grouped per market as well, also stores each market's own 5-minute line
+// (for the chart's market lines) at no extra rows read.
 export async function refreshSeries24h(db, nowSec) {
   const { results } = await db.prepare(
-    `SELECT (ts / 300) * 300 AS b, MAX(ts) AS t, SUM(price * MAX(vol_usd, 1)) / SUM(MAX(vol_usd, 1)) AS price
-     FROM price_points WHERE ts >= ? GROUP BY b ORDER BY b`,
+    `SELECT (ts / 300) * 300 AS b, venue, MAX(ts) AS t, SUM(price * MAX(vol_usd, 1)) AS pw, SUM(MAX(vol_usd, 1)) AS w
+     FROM price_points WHERE ts >= ? GROUP BY b, venue ORDER BY b`,
   ).bind(nowSec - DAY).all();
-  const series = { computedAt: nowSec, points: results.map((r) => [r.t, r.price]) };
+  const buckets = new Map();
+  const markets = {};
+  for (const r of results) {
+    const all = buckets.get(r.b) ?? { t: 0, pw: 0, w: 0 };
+    buckets.set(r.b, { t: Math.max(all.t, r.t), pw: all.pw + r.pw, w: all.w + r.w });
+    (markets[r.venue] ??= []).push([r.t, r.pw / r.w]);
+  }
+  const series = { computedAt: nowSec, points: [...buckets.values()].map((x) => [x.t, x.pw / x.w]) };
   await putJson(db, SERIES_KEY, series);
+  await putJson(db, MARKETS_SERIES_KEY, { computedAt: nowSec, markets });
   return series;
 }
 
@@ -161,6 +186,54 @@ export async function priceHistory(db, range, nowSec) {
   if (results.length) cursor = results.at(-1).ts + 3600;
   points.push(...(await recentPoints(db, cursor)));
   return points;
+}
+
+// Market lines for the price chart: each market's own price over the range, for the short
+// ranges only (the raw rows behind them are kept 30 days). Same layers as priceHistory:
+// hourly rows for complete older hours, the stored 5-minute series for the last day, raw rows
+// for the newest minutes.
+export const MARKET_RANGES = ['1h', '1d', '7d', '1m', '30d'];
+
+async function rawMarketPoints(db, since, before = Number.MAX_SAFE_INTEGER) {
+  const { results } = await db.prepare('SELECT ts, venue, price FROM price_points WHERE ts >= ? AND ts < ? ORDER BY ts')
+    .bind(since, before).all();
+  return results;
+}
+
+async function recentMarketRows(db, from) {
+  const stored = await getJson(db, MARKETS_SERIES_KEY);
+  if (!stored) return rawMarketPoints(db, from);
+  const seriesStart = stored.computedAt - DAY;
+  const rows = from < seriesStart ? await rawMarketPoints(db, from, seriesStart) : [];
+  for (const [venue, points] of Object.entries(stored.markets)) {
+    for (const [ts, price] of points) if (ts >= Math.max(from, seriesStart)) rows.push({ ts, venue, price });
+  }
+  rows.push(...(await rawMarketPoints(db, Math.max(from, stored.computedAt + 1))));
+  return rows;
+}
+
+export async function marketHistory(db, range, nowSec) {
+  if (!MARKET_RANGES.includes(range)) throw new ValidationError(`no market lines for range: ${range}`);
+  const rows = [];
+  if (range === '1h') rows.push(...(await rawMarketPoints(db, nowSec - 3600)));
+  else {
+    const since = range === '1d' ? nowSec - DAY : rangeStart(range, nowSec);
+    const recentStart = Math.max(since, nowSec - DAY);
+    let cursor = since;
+    if (recentStart > since) {
+      const { results } = await db.prepare('SELECT ts, venue, price FROM price_hourly_venue WHERE ts >= ? AND ts + 3600 <= ? ORDER BY ts')
+        .bind(since, recentStart).all();
+      for (const r of results) rows.push({ ts: r.ts + 1800, venue: r.venue, price: r.price }); // drawn at mid-hour
+      if (results.length) cursor = Math.max(...results.map((r) => r.ts)) + 3600;
+    }
+    rows.push(...(await recentMarketRows(db, cursor)));
+  }
+  // Only the markets the site watches now, in VENUES order.
+  return VENUES.filter((v) => !v.paused).map((v) => ({
+    venue: v.id,
+    label: v.label,
+    points: rows.filter((r) => r.venue === v.id).sort((a, b) => a.ts - b.ts).map((r) => [r.ts, r.price]),
+  }));
 }
 
 export async function recordHealth(db, part, ok, nowMs) {

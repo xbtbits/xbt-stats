@@ -15,6 +15,13 @@ CREATE TABLE IF NOT EXISTS price_hourly (
   price REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS price_daily (ts INTEGER PRIMARY KEY, price REAL NOT NULL);
+-- One row per market per hour, for the chart's market lines (7D and 1M). Added 2026-12-19.
+CREATE TABLE IF NOT EXISTS price_hourly_venue (
+  ts INTEGER NOT NULL,
+  venue TEXT NOT NULL,
+  price REAL NOT NULL,
+  PRIMARY KEY (ts, venue)
+);
 CREATE TABLE IF NOT EXISTS kv (
   k TEXT PRIMARY KEY,
   v TEXT NOT NULL

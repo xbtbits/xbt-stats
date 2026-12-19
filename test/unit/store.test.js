@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   recordQuotes, rollup, priceHistory, getJson, putJson, recordHealth, getHealth,
-  updatePriceSummary, getPriceSummary, PRICE_RANGES, refreshSeries24h, statsFromSeries,
+  updatePriceSummary, getPriceSummary, PRICE_RANGES, refreshSeries24h, statsFromSeries, marketHistory,
 } from '../../worker/src/store.js';
 import { fakeD1 } from '../helpers/fake-d1.js';
 
@@ -250,4 +250,50 @@ test('ytd early in the year uses hourly rows, not daily ones', async () => {
   await db.prepare('INSERT INTO price_hourly (ts, price) VALUES (?, ?)').bind(jan1 + 86400, 70).run();
   await recordQuotes(db, [q(now - 600, 'a', 80, 1)]);
   assert.deepEqual(await priceHistory(db, 'ytd', now), [[jan1 + 86400 + 1800, 70], [now - 600, 80]]);
+});
+
+// Market lines: the real venue ids, so they map to the site's markets.
+const NK = 'nonkyc:XBT_USDT';
+const AK = 'anonkyc:XBT_USDC';
+const lineOf = (lines, venue) => lines.find((l) => l.venue === venue).points;
+
+test('the 24h refresh also stores each market\'s own 5-minute line, and the blend is unchanged', async () => {
+  const db = fakeD1();
+  await recordQuotes(db, [q(NOW - 600, NK, 100, 1), q(NOW - 600, AK, 200, 3), q(NOW - 540, NK, 110, 1)]);
+  const series = await refreshSeries24h(db, NOW);
+  // One 5-minute bucket: (100 + 110 + 200 * 3) / 5 = 162, drawn at its last sample.
+  assert.deepEqual(series.points, [[NOW - 540, 162]]);
+  const stored = await getJson(db, 'series:24h:markets');
+  assert.deepEqual(stored.markets[NK], [[NOW - 540, 105]]);
+  assert.deepEqual(stored.markets[AK], [[NOW - 600, 200]]);
+});
+
+test('market lines: 1h from raw rows, 1d from the stored series plus newer rows, only current markets', async () => {
+  const db = fakeD1();
+  await recordQuotes(db, [q(NOW - 1200, NK, 100, 1), q(NOW - 1200, AK, 130, 1), q(NOW - 1200, 'neoxa:old', 50, 1)]);
+  await refreshSeries24h(db, NOW - 900);
+  await recordQuotes(db, [q(NOW - 60, NK, 101, 1), q(NOW - 60, AK, 131, 1)]);
+  const day = await marketHistory(db, '1d', NOW);
+  assert.deepEqual(day.map((l) => l.label), ['NonKYC XBT/USDT', 'AnonKyc XBT/USDC']);
+  assert.deepEqual(lineOf(day, NK), [[NOW - 1200, 100], [NOW - 60, 101]]);
+  assert.deepEqual(lineOf(day, AK), [[NOW - 1200, 130], [NOW - 60, 131]]);
+  assert.deepEqual(lineOf(await marketHistory(db, '1h', NOW), AK), [[NOW - 1200, 130], [NOW - 60, 131]]);
+  await assert.rejects(marketHistory(db, '1y', NOW), /no market lines/);
+});
+
+test('market lines: 7d uses hourly rows per market, filled once from older raw rows', async () => {
+  const db = fakeD1();
+  const hour = Math.floor(NOW / 3600) * 3600;
+  const old = hour - 3 * 86400; // three days back: only the one-time fill covers it
+  await recordQuotes(db, [q(old + 60, NK, 100, 1), q(old + 120, NK, 102, 1), q(old + 60, AK, 140, 1)]);
+  await rollup(db, NOW);
+  assert.ok(await getJson(db, 'backfill:venueHourly'));
+  const week = await marketHistory(db, '7d', NOW);
+  assert.deepEqual(lineOf(week, NK), [[old + 1800, 101]]);
+  assert.deepEqual(lineOf(week, AK), [[old + 1800, 140]]);
+  // Recent hours come from the regular rollup.
+  await recordQuotes(db, [q(hour - 3000, NK, 90, 1)]);
+  await rollup(db, NOW);
+  const { results } = await db.prepare('SELECT ts, price FROM price_hourly_venue WHERE venue = ? ORDER BY ts').bind(NK).all();
+  assert.deepEqual(results.map((r) => [r.ts, r.price]), [[old, 101], [hour - 3600, 90]]);
 });

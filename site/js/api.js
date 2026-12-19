@@ -28,5 +28,6 @@ export const getSnapshot = () => getJson('/api/snapshot');
 export const getNodes = () => getJson('/api/nodes');
 export const getFx = () => getJson('/api/fx');
 export const getBlock = () => getJson('/api/block');
-export const getHistory = (series, range) =>
-  getJson(`/api/history?series=${encodeURIComponent(series)}&range=${encodeURIComponent(range)}`);
+// `markets`: also each market's own price line (price, 1H to 1M).
+export const getHistory = (series, range, { markets = false } = {}) =>
+  getJson(`/api/history?series=${encodeURIComponent(series)}&range=${encodeURIComponent(range)}${markets ? '&markets=1' : ''}`);
