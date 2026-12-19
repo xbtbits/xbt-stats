@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseNonkyc, parseAnonkyc, fetchQuotes, aggregate } from '../../worker/src/price.js';
+import { parseNonkyc, parseAnonkyc, fetchQuotes, aggregate, VENUES } from '../../worker/src/price.js';
 import { fakeFetch } from '../helpers/fake-fetch.js';
 import { nonkycBody, NONKYC_URL, anonkycBody, ANONKYC_URL } from '../helpers/price-fixture.js';
 
@@ -25,8 +25,18 @@ test('the AnonKyc parser reads the XBT/USDC pair, with no 24h change of its own'
   assert.throws(() => parseAnonkyc('XBT_USDC')({ message: 'Origin not allowed' }), /XBT_USDC missing/);
 });
 
-test('the price comes from NonKYC XBT/USDT and AnonKyc XBT/USDC, each linked to its market page', async () => {
-  const quotes = await fetchQuotes(fakeFetch({ [NONKYC_URL]: nonkycBody(), [ANONKYC_URL]: anonkycBody() }), 1_791_660_000_000);
+test('while NonKYC is paused, only AnonKyc is fetched and it alone sets the price', async () => {
+  const fetchFn = fakeFetch({ [NONKYC_URL]: nonkycBody(), [ANONKYC_URL]: anonkycBody() });
+  const quotes = await fetchQuotes(fetchFn, 0);
+  assert.deepEqual(quotes.map((q) => q.venue), ['anonkyc:XBT_USDC']);
+  assert.equal(fetchFn.calls.includes(NONKYC_URL), false);
+  const agg = aggregate(quotes);
+  assert.equal(agg.price, 845);
+  assert.equal(agg.marketsDisagree, false);
+});
+
+test('with every market on, the price comes from NonKYC XBT/USDT and AnonKyc XBT/USDC, each linked to its market page', async () => {
+  const quotes = await fetchQuotes(fakeFetch({ [NONKYC_URL]: nonkycBody(), [ANONKYC_URL]: anonkycBody() }), 1_791_660_000_000, VENUES);
   assert.deepEqual(quotes.map((q) => [q.venue, q.label, q.ok, q.inPrice, q.link, q.ts]), [
     ['nonkyc:XBT_USDT', 'NonKYC XBT/USDT', true, true, 'https://nonkyc.io/market/XBT_USDT', 1_791_660_000],
     ['anonkyc:XBT_USDC', 'AnonKyc XBT/USDC', true, true, 'https://anonkyc.com/trade/XBT_USDC', 1_791_660_000],
@@ -40,7 +50,7 @@ test('the price comes from NonKYC XBT/USDT and AnonKyc XBT/USDC, each linked to 
 });
 
 test('when NonKYC fails, AnonKyc alone carries the price and the 24h change is unknown', async () => {
-  const quotes = await fetchQuotes(fakeFetch({ [ANONKYC_URL]: anonkycBody() }), 0);
+  const quotes = await fetchQuotes(fakeFetch({ [ANONKYC_URL]: anonkycBody() }), 0, VENUES);
   assert.deepEqual(quotes.map((q) => q.ok), [false, true]);
   const agg = aggregate(quotes);
   assert.equal(agg.price, 845);
@@ -56,7 +66,7 @@ test('when the busier market has no 24h change and markets disagree, the change 
 
 test('a missing pair fails the market', async () => {
   const body = nonkycBody().filter((t) => t.ticker_id !== 'XBT_USDT');
-  const [q] = await fetchQuotes(fakeFetch({ [NONKYC_URL]: body }), 0);
+  const [q] = await fetchQuotes(fakeFetch({ [NONKYC_URL]: body }), 0, VENUES);
   assert.equal(q.ok, false);
   assert.match(q.error, /XBT_USDT missing/);
   assert.equal(aggregate([q]), null);
@@ -66,13 +76,13 @@ test('a market with no trades in 24 hours is kept out of the price', async () =>
   // A dead exchange can keep publishing its last price; zero volume gives it away.
   const body = nonkycBody();
   Object.assign(usdt(body), { base_volume: '0', target_volume: '0' });
-  const [q] = await fetchQuotes(fakeFetch({ [NONKYC_URL]: body }), 0);
+  const [q] = await fetchQuotes(fakeFetch({ [NONKYC_URL]: body }), 0, VENUES);
   assert.equal(q.ok, false);
   assert.match(q.error, /no trades/);
 });
 
 test('aggregate is volume-weighted when markets agree', async () => {
-  const quotes = [...await fetchQuotes(fakeFetch({ [NONKYC_URL]: nonkycBody() }), 0), other()];
+  const quotes = [...await fetchQuotes(fakeFetch({ [NONKYC_URL]: nonkycBody() }), 0, VENUES), other()];
   const agg = aggregate(quotes);
   close(agg.price, 851.9869956632151);
   close(agg.changePct, -3.2556576924656353);
@@ -84,7 +94,7 @@ test('aggregate is volume-weighted when markets agree', async () => {
 });
 
 test('aggregate uses the highest-volume market when markets differ by more than 10%', async () => {
-  const quotes = [...await fetchQuotes(fakeFetch({ [NONKYC_URL]: nonkycBody() }), 0), other({ price: 1000 })];
+  const quotes = [...await fetchQuotes(fakeFetch({ [NONKYC_URL]: nonkycBody() }), 0, VENUES), other({ price: 1000 })];
   const agg = aggregate(quotes);
   assert.equal(agg.marketsDisagree, true);
   assert.equal(agg.price, 849.52);
@@ -92,7 +102,7 @@ test('aggregate uses the highest-volume market when markets differ by more than 
 });
 
 test('a display-only market cannot move the price or trip "markets disagree"', async () => {
-  const quotes = [...await fetchQuotes(fakeFetch({ [NONKYC_URL]: nonkycBody() }), 0), other({ price: 2000, inPrice: false })];
+  const quotes = [...await fetchQuotes(fakeFetch({ [NONKYC_URL]: nonkycBody() }), 0, VENUES), other({ price: 2000, inPrice: false })];
   const agg = aggregate(quotes);
   assert.equal(agg.price, 849.52);
   assert.equal(agg.marketsDisagree, false);
@@ -107,7 +117,7 @@ test('aggregate returns null when nothing is ok', () => {
 test('junk price fails the market', async () => {
   const body = nonkycBody();
   usdt(body).last_price = '0';
-  const [q] = await fetchQuotes(fakeFetch({ [NONKYC_URL]: body }), 0);
+  const [q] = await fetchQuotes(fakeFetch({ [NONKYC_URL]: body }), 0, VENUES);
   assert.equal(q.ok, false);
 });
 

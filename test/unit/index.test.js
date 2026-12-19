@@ -105,13 +105,14 @@ test('health and the price cron job', async () => {
   assert.ok(snapshotJson.price && snapshotJson.price.usd > 0);
 });
 
-test('runPriceJob records the NonKYC and AnonKyc markets and lists them in the summary', async () => {
+test('runPriceJob records AnonKyc only while NonKYC is paused', async () => {
   const { fetchFn, env } = setup();
   const quotes = await runPriceJob({ fetchFn, db: env.DB, nowMs: NOW });
-  assert.deepEqual(quotes.map((q) => [q.label, q.ok, q.inPrice]), [['NonKYC XBT/USDT', true, true], ['AnonKyc XBT/USDC', true, true]]);
-  assert.deepEqual((await getJson(env.DB, 'price:summary')).markets.map((m) => m.label), ['NonKYC XBT/USDT', 'AnonKyc XBT/USDC']);
+  assert.deepEqual(quotes.map((q) => [q.label, q.ok, q.inPrice]), [['AnonKyc XBT/USDC', true, true]]);
+  assert.deepEqual((await getJson(env.DB, 'price:summary')).markets.map((m) => m.label), ['AnonKyc XBT/USDC']);
+  assert.equal(fetchFn.calls.includes(NONKYC_URL), false);
   const { results } = await env.DB.prepare('SELECT COUNT(*) AS n FROM price_points').all();
-  assert.equal(results[0].n, 2);
+  assert.equal(results[0].n, 1);
 });
 
 test('a failing price job is logged and recorded as unhealthy', async () => {
@@ -158,7 +159,7 @@ test('cron runs every minute: price, then the chain snapshot, stored for visitor
     assert.equal(stored.chain.height, 976572);
     assert.ok(stored.price.usd > 0); // built after the price job, so it carries this minute's price
     const { results } = await env.DB.prepare('SELECT COUNT(*) AS n FROM price_points WHERE ts = ?').bind(at / 1000).all();
-    assert.equal(results[0].n, 2); // one row per market
+    assert.equal(results[0].n, 1); // one row per market (AnonKyc only while NonKYC is paused)
   }
 });
 
@@ -211,8 +212,8 @@ test('scheduled backfills price history once, after the price job', async () => 
   assert.deepEqual(await getJson(env.DB, 'backfill:v1'), { at: NOW, daily: 2, hourly: 3 });
   const summary = await getJson(env.DB, 'price:summary');
   assert.equal(summary.historySince, D0);
-  assert.equal(summary.quotes.length, 2); // the price job's quotes are kept
-  assert.ok(fetchFn.calls.indexOf(HOURLY_CANDLES_URL) > fetchFn.calls.indexOf(NONKYC_URL));
+  assert.equal(summary.quotes.length, 1); // the price job's quotes are kept
+  assert.ok(fetchFn.calls.indexOf(HOURLY_CANDLES_URL) > fetchFn.calls.indexOf(ANONKYC_URL));
   const before = fetchFn.calls.length;
   await worker.scheduled({ scheduledTime: NOW + 60_000, cron: '* * * * *' }, env, ctx);
   await Promise.all(pending);
@@ -272,7 +273,7 @@ test('5th-minute price runs compute the 24h series, window stats and roll-ups; o
     assert.equal(await getJson(env.DB, 'series:24h'), null);
     const s = await getJson(env.DB, 'price:summary');
     assert.deepEqual([s.price24hAgo, s.high24h, s.low24h], [null, null, null]);
-    assert.equal(s.quotes.length, 2); // quotes still update every minute
+    assert.equal(s.quotes.length, 1); // quotes still update every minute
     const { results } = await env.DB.prepare('SELECT COUNT(*) AS n FROM price_hourly').all();
     assert.equal(results[0].n, 0);
   }

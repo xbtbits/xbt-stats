@@ -38,7 +38,7 @@ Note: the Cloudflare Cache API does not store responses on `*.workers.dev`. Unti
   ```
 - After 15 quiet minutes (no visitors), check that `/api/health` is still `"ok": true`.
 - Compare with mempool.guide and with an independent node: block height, difficulty, hashrate and fee estimates.
-- Compare the price with the NonKYC XBT/USDT and AnonKyc XBT/USDC market pages.
+- Compare the price with the AnonKyc XBT/USDC market page (and NonKYC XBT/USDT if it is turned back on).
 - Check that the supply matches the theoretical schedule at the current height.
 
 ## D1 budget
@@ -51,7 +51,7 @@ Free tier: 5,000,000 rows read and 100,000 rows written per day. Approximate use
 Watch it in the Cloudflare dashboard: Storage & Databases → D1 → xbt-stats → Metrics (rows read and rows written per day). If rows read climb toward 2 million a day, look first for history requests that miss the cache (`npx wrangler tail`).
 
 ## If a market closes
-The price comes from the markets in `VENUES` in `worker/src/price.js` (since 2026-12-17 NonKYC XBT/USDT and AnonKyc XBT/USDC; AnonKyc's public API v1 at `anonkyc.com/api/v1/market-data` skips their Cloudflare check, and they asked for at most one request a minute). A market fails quietly, and the others carry on, when its pair disappears (`npm run smoke:live` prints FAILED with `XBT_USDT missing`) or when it reports no trades in 24 hours: a closed exchange can keep publishing its last price, and zero volume gives it away. With no working market the price shows its age and stops moving. The Converter page's Exchanges card drops a market an hour after its last good quote.
+The price comes from the markets in `VENUES` in `worker/src/price.js` that are not `paused` (since 2026-12-19 AnonKyc XBT/USDC alone: NonKYC XBT/USDT is paused because the two were more than 10% apart; delete `paused: true` to bring it back. AnonKyc was added 2026-12-17; AnonKyc's public API v1 at `anonkyc.com/api/v1/market-data` skips their Cloudflare check, and they asked for at most one request a minute). A market fails quietly, and the others carry on, when its pair disappears (`npm run smoke:live` prints FAILED with `XBT_USDT missing`) or when it reports no trades in 24 hours: a closed exchange can keep publishing its last price, and zero volume gives it away. With no working market the price shows its age and stops moving. The Converter page's Exchanges card drops a market an hour after its last good quote.
 
 History: Neoxa's feed froze at $199 on 2026-12-01 while NonKYC renamed its pair from `BTCB2_USDT` to `XBT_USDT` (same coin), so the site showed a flat $199 until 2026-12-04. Neoxa was removed and the frozen hours were refilled from NonKYC's hourly closes. If a pair is renamed again, check the exchange's asset page names the BLAKE2b chain before switching.
 

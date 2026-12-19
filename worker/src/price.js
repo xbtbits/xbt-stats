@@ -50,14 +50,18 @@ export function parseAnonkyc(tickerId) {
 // `inPrice: false` would list a market without counting it in the price (too thin).
 // Neoxa was removed 2026-12-04: its feed froze at its last price with no trades.
 // AnonKyc added 2026-12-17 (public API, outside their Cloudflare check).
+// `paused: true` stops fetching a market (not shown, not in the price); delete the flag to bring it back.
+// NonKYC paused 2026-12-19: the two markets were more than 10% apart, and Chris chose AnonKyc for now.
 export const VENUES = [
-  { id: 'nonkyc:XBT_USDT', label: 'NonKYC XBT/USDT', url: 'https://api.nonkyc.io/api/v2/tickers', parse: parseNonkyc('XBT_USDT'), link: 'https://nonkyc.io/market/XBT_USDT' },
+  { id: 'nonkyc:XBT_USDT', paused: true, label: 'NonKYC XBT/USDT', url: 'https://api.nonkyc.io/api/v2/tickers', parse: parseNonkyc('XBT_USDT'), link: 'https://nonkyc.io/market/XBT_USDT' },
   { id: 'anonkyc:XBT_USDC', label: 'AnonKyc XBT/USDC', url: 'https://anonkyc.com/api/v1/market-data?ticker_id=XBT_USDC', parse: parseAnonkyc('XBT_USDC'), link: 'https://anonkyc.com/trade/XBT_USDC' },
 ];
 
-export async function fetchQuotes(fetchFn, nowMs) {
+export const ACTIVE_VENUES = VENUES.filter((v) => !v.paused);
+
+export async function fetchQuotes(fetchFn, nowMs, venues = ACTIVE_VENUES) {
   const ts = Math.floor(nowMs / 1000);
-  return Promise.all(VENUES.map(async (v) => {
+  return Promise.all(venues.map(async (v) => {
     const base = { venue: v.id, label: v.label, link: v.link ?? null, inPrice: v.inPrice !== false };
     try {
       const q = v.parse(await fetchJson(fetchFn, v.url));
