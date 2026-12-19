@@ -1,5 +1,6 @@
 import { fetchJson } from './http.js';
 import { num, nonNeg, validPrice, ValidationError } from './validate.js';
+import { EXPLORERS } from './explorer.js';
 
 // Best bid / ask when a market publishes them (order books); null otherwise.
 function optionalPrice(v) {
@@ -51,17 +52,15 @@ export function parseAnonkyc(tickerId) {
 // Neoxa was removed 2026-12-04: its feed froze at its last price with no trades.
 // AnonKyc added 2026-12-17 (public API, outside their Cloudflare check).
 // `paused: true` stops fetching a market (not shown, not in the price); delete the flag to bring it back.
-// NonKYC paused 2026-12-19: the two markets were more than 10% apart, and Chris chose AnonKyc for now.
+// (NonKYC was paused for a few hours on 2026-12-19, then brought back with the explorer tiebreak below.)
 export const VENUES = [
-  { id: 'nonkyc:XBT_USDT', paused: true, label: 'NonKYC XBT/USDT', url: 'https://api.nonkyc.io/api/v2/tickers', parse: parseNonkyc('XBT_USDT'), link: 'https://nonkyc.io/market/XBT_USDT' },
+  { id: 'nonkyc:XBT_USDT', label: 'NonKYC XBT/USDT', url: 'https://api.nonkyc.io/api/v2/tickers', parse: parseNonkyc('XBT_USDT'), link: 'https://nonkyc.io/market/XBT_USDT' },
   { id: 'anonkyc:XBT_USDC', label: 'AnonKyc XBT/USDC', url: 'https://anonkyc.com/api/v1/market-data?ticker_id=XBT_USDC', parse: parseAnonkyc('XBT_USDC'), link: 'https://anonkyc.com/trade/XBT_USDC' },
 ];
 
-export const ACTIVE_VENUES = VENUES.filter((v) => !v.paused);
-
-export async function fetchQuotes(fetchFn, nowMs, venues = ACTIVE_VENUES) {
+export async function fetchQuotes(fetchFn, nowMs, venues = VENUES) {
   const ts = Math.floor(nowMs / 1000);
-  return Promise.all(venues.map(async (v) => {
+  return Promise.all(venues.filter((v) => !v.paused).map(async (v) => {
     const base = { venue: v.id, label: v.label, link: v.link ?? null, inPrice: v.inPrice !== false };
     try {
       const q = v.parse(await fetchJson(fetchFn, v.url));
@@ -74,7 +73,30 @@ export async function fetchQuotes(fetchFn, nowMs, venues = ACTIVE_VENUES) {
   }));
 }
 
-export function aggregate(quotes) {
+// Tiebreak reference: the USD price the block explorers publish (mempool's /api/v1/prices).
+// It is not a market (no volume, no book, updated about hourly, often in whole dollars, and
+// its origin isn't published), so it never sets the price: it only picks between markets
+// that disagree. Older than REFERENCE_MAX_AGE, it is ignored.
+export const REFERENCE_MAX_AGE = 3 * 3600;
+
+export function parseReference(json) {
+  return { usd: validPrice(json?.USD, 'USD'), ts: num(json?.time, 'time') };
+}
+
+export async function fetchReference(fetchFn, explorers = EXPLORERS) {
+  for (const e of explorers) {
+    try {
+      return { ...parseReference(await fetchJson(fetchFn, `${e.base}/v1/prices`)), source: e.name };
+    } catch {
+      // next explorer
+    }
+  }
+  return null;
+}
+
+export const freshReference = (ref, nowSec) => (ref && nowSec - ref.ts <= REFERENCE_MAX_AGE ? ref : null);
+
+export function aggregate(quotes, reference = null) {
   const ok = quotes.filter((q) => q && q.ok && q.inPrice !== false);
   if (ok.length === 0) return null;
   const prices = ok.map((q) => q.price);
@@ -82,6 +104,12 @@ export function aggregate(quotes) {
   const max = Math.max(...prices);
   const top = ok.reduce((a, b) => (b.volUsd > a.volUsd ? b : a));
   const marketsDisagree = ok.length > 1 && (max - min) / min > 0.10;
+  // When markets disagree, one market sets the price: the one closest to the explorers'
+  // reference price, or without a reference the busiest one.
+  const pickedBy = !marketsDisagree ? null : reference ? 'reference' : 'volume';
+  const lead = pickedBy === 'reference'
+    ? ok.reduce((a, b) => (Math.abs(b.price - reference.usd) < Math.abs(a.price - reference.usd) ? b : a))
+    : top;
   const weights = ok.map((q) => Math.max(q.volUsd, 1));
   const totalWeight = weights.reduce((a, b) => a + b, 0);
   const weighted = (pick) => (ok.length === 1
@@ -92,15 +120,18 @@ export function aggregate(quotes) {
   const changeWeight = withChange.reduce((a, [, w]) => a + w, 0);
   const weightedChange = withChange.length === 0 ? null
     : withChange.reduce((sum, [q, w]) => sum + q.changePct * w, 0) / changeWeight;
-  const topChange = Number.isFinite(top.changePct) ? top.changePct : weightedChange;
+  const leadChange = Number.isFinite(lead.changePct) ? lead.changePct : weightedChange;
   return {
-    price: marketsDisagree ? top.price : weighted((q) => q.price),
+    price: marketsDisagree ? lead.price : weighted((q) => q.price),
     marketsDisagree,
+    pickedBy,
+    picked: marketsDisagree ? lead.label : null,
+    reference: reference ? { usd: reference.usd, source: reference.source ?? null, at: reference.ts * 1000 } : null,
     volBase: ok.reduce((s, q) => s + q.volBase, 0),
     volUsd: ok.reduce((s, q) => s + q.volUsd, 0),
-    high: top.high,
-    low: top.low,
-    changePct: marketsDisagree ? topChange : weightedChange,
+    high: lead.high,
+    low: lead.low,
+    changePct: marketsDisagree ? leadChange : weightedChange,
     venues: ok.map((q) => ({ label: q.label, price: q.price, volUsd: q.volUsd })),
   };
 }

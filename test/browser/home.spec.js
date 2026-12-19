@@ -66,6 +66,20 @@ test('disagreeing explorers show a notice', async ({ page }) => {
   await expect(page.locator('#notice-disagree')).toContainText('mempool.kilombino.com at block 976,560');
 });
 
+test('disagreeing exchanges name the market the explorer price picked, or say volume decided', async ({ page }) => {
+  const s = structuredClone(snapshot);
+  s.flags.marketsDisagree = true;
+  Object.assign(s.price, { marketsDisagree: true, picked: 'NonKYC XBT/USDT', pickedBy: 'reference', reference: { usd: 225, source: 'mempool.guide', at: 0 } });
+  await page.route('**/api/snapshot', (r) => r.fulfill({ json: s }));
+  await page.clock.setFixedTime(FRESH);
+  await page.goto('/');
+  await expect(page.locator('#notice-markets')).toHaveText(
+    'Exchanges disagree by more than 10%. The headline price uses NonKYC XBT/USDT, the market closest to the $225.00 price published by mempool.guide.');
+  Object.assign(s.price, { pickedBy: 'volume', reference: null });
+  await page.reload();
+  await expect(page.locator('#notice-markets')).toHaveText('Exchanges disagree by more than 10%. The headline price uses the market with the most volume.');
+});
+
 test('cold start renders dashes and notices', async ({ page }) => {
   const errors = watchErrors(page);
   await page.route('**/api/snapshot', (r) => r.fulfill({ json: empty }));

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseNonkyc, parseAnonkyc, fetchQuotes, aggregate, VENUES } from '../../worker/src/price.js';
+import { parseNonkyc, parseAnonkyc, fetchQuotes, aggregate, fetchReference, freshReference, VENUES } from '../../worker/src/price.js';
 import { fakeFetch } from '../helpers/fake-fetch.js';
 import { nonkycBody, NONKYC_URL, anonkycBody, ANONKYC_URL } from '../helpers/price-fixture.js';
 
@@ -25,14 +25,65 @@ test('the AnonKyc parser reads the XBT/USDC pair, with no 24h change of its own'
   assert.throws(() => parseAnonkyc('XBT_USDC')({ message: 'Origin not allowed' }), /XBT_USDC missing/);
 });
 
-test('while NonKYC is paused, only AnonKyc is fetched and it alone sets the price', async () => {
+test('a paused market is not fetched and cannot set the price', async () => {
   const fetchFn = fakeFetch({ [NONKYC_URL]: nonkycBody(), [ANONKYC_URL]: anonkycBody() });
-  const quotes = await fetchQuotes(fetchFn, 0);
+  const quotes = await fetchQuotes(fetchFn, 0, [{ ...VENUES[0], paused: true }, VENUES[1]]);
   assert.deepEqual(quotes.map((q) => q.venue), ['anonkyc:XBT_USDC']);
   assert.equal(fetchFn.calls.includes(NONKYC_URL), false);
-  const agg = aggregate(quotes);
-  assert.equal(agg.price, 845);
+  assert.equal(aggregate(quotes).price, 845);
+});
+
+test('no market is paused: NonKYC and AnonKyc are both fetched by default', async () => {
+  const quotes = await fetchQuotes(fakeFetch({ [NONKYC_URL]: nonkycBody(), [ANONKYC_URL]: anonkycBody() }), 0);
+  assert.deepEqual(quotes.map((q) => q.venue), ['nonkyc:XBT_USDT', 'anonkyc:XBT_USDC']);
+});
+
+// Today's case: a busy market and a thin one more than 10% apart.
+const busy = () => other({ venue: 'test:busy', label: 'Busy', price: 220, volUsd: 700000 });
+const thin = () => other({ venue: 'test:thin', label: 'Thin', price: 293, volUsd: 19000, high: 305, low: 197, changePct: null });
+
+test('when markets disagree, the one closest to the explorers\' price sets it, even if it is the thinner one', () => {
+  const agg = aggregate([busy(), thin()], { usd: 290, ts: 0, source: 'mempool.guide' });
+  assert.equal(agg.marketsDisagree, true);
+  assert.equal(agg.pickedBy, 'reference');
+  assert.equal(agg.picked, 'Thin');
+  assert.equal(agg.price, 293);
+  assert.deepEqual([agg.high, agg.low], [305, 197]); // from the chosen market
+  assert.deepEqual(agg.reference, { usd: 290, source: 'mempool.guide', at: 0 });
+});
+
+test('the explorers\' price can confirm the busier market', () => {
+  const agg = aggregate([busy(), thin()], { usd: 225, ts: 0, source: 'mempool.guide' });
+  assert.equal(agg.picked, 'Busy');
+  assert.equal(agg.price, 220);
+});
+
+test('without the explorers\' price, disagreeing markets fall back to the busiest', () => {
+  const agg = aggregate([thin(), busy()]);
+  assert.equal(agg.pickedBy, 'volume');
+  assert.equal(agg.picked, 'Busy');
+  assert.equal(agg.price, 220);
+});
+
+test('the explorers\' price never moves a price when markets agree', () => {
+  const agg = aggregate([busy(), other({ venue: 'test:near', label: 'Near', price: 225, volUsd: 700000 })], { usd: 500, ts: 0, source: 'x' });
   assert.equal(agg.marketsDisagree, false);
+  assert.equal(agg.pickedBy, null);
+  assert.equal(agg.price, 222.5);
+});
+
+test('the explorers\' price comes from the first explorer that answers, and goes stale after 3 hours', async () => {
+  const GUIDE = 'https://mempool.guide/api/v1/prices';
+  const KILO = 'https://mempool.kilombino.com/api/v1/prices';
+  assert.deepEqual(await fetchReference(fakeFetch({ [GUIDE]: { time: 100, USD: 225, EUR: 210 }, [KILO]: { time: 100, USD: 223 } })),
+    { usd: 225, ts: 100, source: 'mempool.guide' });
+  assert.deepEqual(await fetchReference(fakeFetch({ [GUIDE]: { time: 100, USD: -1 }, [KILO]: { time: 100, USD: 223 } })),
+    { usd: 223, ts: 100, source: 'mempool.kilombino.com' });
+  assert.equal(await fetchReference(fakeFetch({})), null);
+  const ref = { usd: 225, ts: 0 };
+  assert.equal(freshReference(ref, 3 * 3600), ref);
+  assert.equal(freshReference(ref, 3 * 3600 + 1), null);
+  assert.equal(freshReference(null, 0), null);
 });
 
 test('with every market on, the price comes from NonKYC XBT/USDT and AnonKyc XBT/USDC, each linked to its market page', async () => {

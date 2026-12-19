@@ -1,5 +1,5 @@
 import { fetchChain, crossCheckTip, tipsDisagree, buildChainSections } from './explorer.js';
-import { aggregate } from './price.js';
+import { aggregate, freshReference } from './price.js';
 import { getPriceSummary, getJson, putJson, recordHealth } from './store.js';
 import { COIN } from './calc.js';
 
@@ -20,7 +20,7 @@ export async function buildPrice(db, nowMs, supplySats) {
   const fresh = latest.filter((q) => nowSec - q.ts <= FRESH_QUOTE_SECONDS);
   const newest = Math.max(...latest.map((q) => q.ts));
   const use = fresh.length > 0 ? fresh : latest.filter((q) => q.ts === newest);
-  const agg = aggregate(use.map((q) => ({ ...q, ok: true })));
+  const agg = aggregate(use.map((q) => ({ ...q, ok: true })), freshReference(summary.reference, nowSec));
   const hasDay = summary.price24hAgo != null;
   let ath = summary.ath;
   if (!ath || agg.price > ath.usd) ath = { usd: agg.price, at: nowMs };
@@ -39,6 +39,10 @@ export async function buildPrice(db, nowMs, supplySats) {
       .sort((a, b) => b.volUsd - a.volUsd)
       .map(({ label, link, inPrice, price, bid, ask, volUsd, ts }) => ({ label, link, inPrice, price, bid, ask, volUsd, updatedAt: ts * 1000 })),
     marketsDisagree: agg.marketsDisagree,
+    // When markets disagree: which one set the price, and whether the explorers' price or volume chose it.
+    picked: agg.picked,
+    pickedBy: agg.pickedBy,
+    reference: agg.reference,
     updatedAt: Math.max(...use.map((q) => q.ts)) * 1000,
     historySince: summary.historySince != null ? summary.historySince * 1000 : null,
   };

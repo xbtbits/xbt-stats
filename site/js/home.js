@@ -125,8 +125,10 @@ function render(s) {
   ]));
   notice('disagree', s.flags?.sourcesDisagree === true,
     `Sources disagree: ${s.sources?.chain?.name} at block ${f.fmtInt(s.chain?.height)}, ${s.sources?.crossCheck?.name} at block ${f.fmtInt(s.sources?.crossCheck?.tip)}.`);
-  notice('markets', s.flags?.marketsDisagree === true,
-    'Exchanges disagree by more than 10%. The headline price uses the market with the most volume.');
+  const ref = s.price?.reference;
+  notice('markets', s.flags?.marketsDisagree === true, s.price?.pickedBy === 'reference'
+    ? `Exchanges disagree by more than 10%. The headline price uses ${s.price.picked}, the market closest to the ${f.fmtUsd(ref.usd)} price published by ${ref.source}.`
+    : 'Exchanges disagree by more than 10%. The headline price uses the market with the most volume.');
   if (s.price) document.title = `${f.fmtUsd(s.price.usd)} · XBT Stats`;
 }
 

@@ -3,7 +3,7 @@ import { chainHistory, CHAIN_SERIES, CHAIN_RANGES } from './history.js';
 import {
   priceHistory, PRICE_RANGES, getHealth, recordQuotes, updatePriceSummary, rollup, recordHealth, refreshSeries24h, statsFromSeries,
 } from './store.js';
-import { fetchQuotes } from './price.js';
+import { fetchQuotes, fetchReference } from './price.js';
 import { backfillOnce } from './backfill.js';
 import { fetchNodes } from './nodes.js';
 import { fetchFx } from './fx.js';
@@ -39,7 +39,10 @@ export async function runPriceJob({ fetchFn, db, nowMs }) {
   const priced = quotes.filter((q) => q.inPrice);
   const written = await recordQuotes(db, priced);
   let stats;
+  let reference = null;
   if (isFifthMinute(nowMs)) {
+    // The explorers' price (the tiebreak when markets disagree) changes about hourly.
+    reference = await fetchReference(fetchFn);
     // A failure here must not block the summary and health updates below.
     try {
       await rollup(db, nowSec);
@@ -48,7 +51,7 @@ export async function runPriceJob({ fetchFn, db, nowMs }) {
       console.error('5-minute price work failed', err?.message ?? err);
     }
   }
-  await updatePriceSummary(db, priced, nowSec, stats, quotes);
+  await updatePriceSummary(db, priced, nowSec, stats, quotes, reference);
   await recordHealth(db, 'price', written > 0, nowMs);
   return quotes;
 }

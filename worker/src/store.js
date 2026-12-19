@@ -1,5 +1,5 @@
 import { ValidationError } from './validate.js';
-import { aggregate } from './price.js';
+import { aggregate, freshReference } from './price.js';
 
 const DAY = 86_400;
 const AGG = 'SELECT ts, SUM(price * MAX(vol_usd, 1)) / SUM(MAX(vol_usd, 1)) AS price FROM price_points';
@@ -75,7 +75,8 @@ export function statsFromSeries(points, nowSec) {
 // all-time high and history start. The 24h window stats are replaced only when
 // `stats` is given (every 5th minute); otherwise the previous ones are kept.
 // `markets`: every fetched market (priced or display-only) for the markets list.
-export async function updatePriceSummary(db, quotes, nowSec, stats, markets = quotes) {
+// `reference`: the explorers' price, fetched every 5th minute (kept from before when not given).
+export async function updatePriceSummary(db, quotes, nowSec, stats, markets = quotes, reference = null) {
   const prev = (await getJson(db, SUMMARY_KEY)) ?? { quotes: [], ath: null, historySince: null };
   const ok = quotes.filter((q) => q && q.ok);
   const byVenue = new Map(prev.quotes.map((q) => [q.venue, q]));
@@ -92,12 +93,14 @@ export async function updatePriceSummary(db, quotes, nowSec, stats, markets = qu
       price: q.price, bid: q.bid ?? null, ask: q.ask ?? null, volUsd: q.volUsd,
     });
   }
+  const ref = reference ?? prev.reference ?? null;
   let ath = prev.ath;
-  const now = aggregate(ok);
+  const now = aggregate(ok, freshReference(ref, nowSec));
   if (now && (!ath || now.price > ath.usd)) ath = { usd: now.price, at: ok[0].ts * 1000 };
   const summary = {
     quotes: [...byVenue.values()],
     markets: [...marketsByVenue.values()],
+    reference: ref,
     price24hAgo: prev.price24hAgo ?? null,
     high24h: prev.high24h ?? null,
     low24h: prev.low24h ?? null,

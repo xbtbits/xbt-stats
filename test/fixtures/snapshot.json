@@ -190,6 +190,9 @@
       }
     ],
     "marketsDisagree": false,
+    "picked": null,
+    "pickedBy": null,
+    "reference": null,
     "updatedAt": 1791659970000,
     "historySince": 1789000000000
   }

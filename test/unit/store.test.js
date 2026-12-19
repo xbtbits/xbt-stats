@@ -196,7 +196,7 @@ test('price summary keeps newest quote per venue, ath and history start', async 
 test('price summary with nothing ok keeps previous values', async () => {
   const db = fakeD1();
   const s = await updatePriceSummary(db, [{ ok: false, venue: 'a' }], NOW);
-  assert.deepEqual(s, { quotes: [], markets: [], price24hAgo: null, high24h: null, low24h: null, ath: null, historySince: null });
+  assert.deepEqual(s, { quotes: [], markets: [], reference: null, price24hAgo: null, high24h: null, low24h: null, ath: null, historySince: null });
 });
 
 test('health tracks the last success per part', async () => {
