@@ -2,7 +2,11 @@ import { test, expect } from '@playwright/test';
 
 const FRESH = 1791660035000;
 
+// These tests check the plain gold chart: MARKETS switched off, as a visitor who turned it off.
+const marketsOff = (page) => page.addInitScript(() => localStorage.setItem('xbtstats:chart:/:price', JSON.stringify({ markets: false })));
+
 test('home price chart draws and switches range', async ({ page }) => {
+  await marketsOff(page);
   await page.clock.setFixedTime(FRESH);
   await page.goto('/');
   await expect(page.locator('#price-chart .uplot')).toHaveCount(1);
@@ -32,6 +36,7 @@ test('charts page draws every chain chart with a text summary, and no price char
 });
 
 test('a slow older range response never overwrites a newer one', async ({ page }) => {
+  await marketsOff(page);
   await page.route('**/api/history?series=price&range=1d', async (r) => {
     await new Promise((resolve) => setTimeout(resolve, 800));
     await r.fulfill({ json: { series: 'price', range: '1d', source: 'recorded', points: [[1, 100], [2, 200]] } });
@@ -104,6 +109,7 @@ test('hovering the price chart shows a tooltip with value, change and date', asy
 });
 
 test('a gold current-value tag sits on the value axis', async ({ page }) => {
+  await marketsOff(page);
   await page.clock.setFixedTime(FRESH);
   await page.goto('/');
   const tag = page.locator('#price-chart .chart-tag');
@@ -146,6 +152,7 @@ const longHistory = Array.from({ length: 60 }, (_, i) => [LAST - (59 - i) * DAY_
 
 for (const path of ['/']) {
   test(`50 MA toggles on ${path}, adds a series and lists itself in the tooltip`, async ({ page }) => {
+    await marketsOff(page);
     await page.route('**/api/history?series=price&range=all', (r) =>
       r.fulfill({ json: { series: 'price', range: 'all', source: 'recorded', points: longHistory } }));
     await page.clock.setFixedTime(FRESH);
@@ -169,6 +176,7 @@ for (const path of ['/']) {
 }
 
 test('an MA with too little history says when it becomes available, and toggling does not refetch the range', async ({ page }) => {
+  await marketsOff(page);
   let priceRequests = 0;
   page.on('request', (r) => { if (r.url().includes('series=price&range=1d')) priceRequests += 1; });
   await page.clock.setFixedTime(FRESH);
@@ -183,13 +191,11 @@ test('an MA with too little history says when it becomes available, and toggling
   expect(priceRequests).toBe(before);
 });
 
-test('MARKETS adds a red NonKYC and a green AnonKyc line with name tags, the gold tag reads Price Ave', async ({ page }) => {
+test('MARKETS is on by default: a red NonKYC and a green AnonKyc line with name tags, the gold tag reads Price Ave', async ({ page }) => {
   await page.clock.setFixedTime(FRESH);
   await page.goto('/');
   const plot = page.locator('#price-chart .plot');
-  await expect(plot).toHaveAttribute('data-series-count', '2');
   const btn = page.locator('#price-chart [data-markets]');
-  await btn.click();
   await expect(btn).toHaveAttribute('aria-pressed', 'true');
   await expect(plot).toHaveAttribute('data-series-count', '4');
   await expect(plot.locator('.chart-tag')).toHaveText(['Price Ave 237.49', 'NonKYC 236.02', 'AnonKyc 293.15']);
@@ -202,19 +208,19 @@ test('MARKETS adds a red NonKYC and a green AnonKyc line with name tags, the gol
   await plot.locator('.u-over').hover();
   await expect(page.locator('#price-chart .chart-tip')).toContainText(/Price Ave \$[\d,]+\.\d{2}/);
   await expect(page.locator('#price-chart .chart-tip')).toContainText(/NonKYC \$[\d,]+\.\d{2}/);
-  // Remembered across visits; off again removes the lines and the legend.
-  await page.reload();
-  await expect(plot).toHaveAttribute('data-series-count', '4');
+  // Off removes the lines and the legend, and stays off on the next visit.
   await btn.click();
   await expect(plot).toHaveAttribute('data-series-count', '2');
-  await expect(plot.locator('.chart-tag')).toHaveText(['237.49']);
   await expect(page.locator('#price-chart .chart-legend')).toBeHidden();
+  await page.reload();
+  await expect(btn).toHaveAttribute('aria-pressed', 'false');
+  await expect(plot).toHaveAttribute('data-series-count', '2');
+  await expect(plot.locator('.chart-tag')).toHaveText(['852.00']);
 });
 
 test('MARKETS on a long range says which ranges have market lines', async ({ page }) => {
   await page.clock.setFixedTime(FRESH);
   await page.goto('/');
-  await page.locator('#price-chart [data-markets]').click();
   await page.locator('#price-chart [data-range="1y"]').click();
   await expect(page.locator('#price-chart .chart-markets-note')).toHaveText('Market lines cover 1H, 1D, 7D and 1M.');
   await expect(page.locator('#price-chart .plot')).toHaveAttribute('data-series-count', '2');
@@ -224,7 +230,6 @@ test('on a phone the market tags show values only, and the button row still fits
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.setFixedTime(FRESH);
   await page.goto('/');
-  await page.locator('#price-chart [data-markets]').click();
   await expect(page.locator('#price-chart .plot .chart-tag')).toHaveText(['237.49', '236.02', '293.15']);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);

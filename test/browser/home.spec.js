@@ -5,6 +5,9 @@ const snapshot = JSON.parse(readFileSync(new URL('../fixtures/snapshot.json', im
 const empty = JSON.parse(readFileSync(new URL('../fixtures/snapshot-empty.json', import.meta.url), 'utf8'));
 const FRESH = snapshot.generatedAt + 5_000;
 
+// These tests check the plain gold chart: MARKETS switched off, as a visitor who turned it off.
+const marketsOff = (page) => page.addInitScript(() => localStorage.setItem('xbtstats:chart:/:price', JSON.stringify({ markets: false })));
+
 function watchErrors(page) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -154,6 +157,7 @@ test('without a price the panel shows dashes', async ({ page }) => {
 });
 
 test('the change under the price follows the selected chart range', async ({ page }) => {
+  await marketsOff(page);
   await page.clock.setFixedTime(FRESH);
   await page.goto('/');
   const change = page.locator('[data-k="price.changeLine"]');

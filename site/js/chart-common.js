@@ -280,15 +280,21 @@ export function mountRangeChart(section, { series, label, format, axisFormat, ch
   let log = Boolean(logButton && saved.log);
   logButton?.setAttribute('aria-pressed', String(log));
   const marketsButton = markets ? section.querySelector('[data-markets]') : null;
-  let marketsOn = Boolean(marketsButton && saved.markets);
+  // On unless this browser switched it off (on by default since 2026-12-19).
+  let marketsOn = Boolean(marketsButton && (saved.markets ?? true));
   marketsButton?.setAttribute('aria-pressed', String(marketsOn));
   let marketLines = []; // [{ venue, label, points }] from the last load with markets
-  const legend = el('p', 'chart-legend');
-  legend.hidden = true;
+  // The page's own legend line when it has one (held from the first paint, so nothing jumps).
+  const legend = section.querySelector('.chart-legend') ?? el('p', 'chart-legend');
   const marketsNote = el('p', 'chart-markets-note');
   marketsNote.hidden = true;
-  if (marketsButton) plot.after(legend, marketsNote);
+  if (marketsButton) {
+    if (!legend.isConnected) plot.after(legend);
+    legend.after(marketsNote);
+  }
   const wantMarkets = () => marketsOn && MARKET_RANGES.includes(range);
+  // The legend's line is held (empty) while market lines are on their way, so the page doesn't jump.
+  const holdLegend = () => { legend.hidden = !wantMarkets(); };
   const savePrefs = () => savePref(prefKey, { range, log, ma: [...maOn], ...(marketsButton ? { markets: marketsOn } : {}) });
   let points = [];
   let chart = null;
@@ -329,7 +335,7 @@ export function mountRangeChart(section, { series, label, format, axisFormat, ch
 
   // Names under the chart for each line's colour (the tags on phones show values only).
   function updateLegend(lines) {
-    legend.hidden = lines.length === 0;
+    legend.hidden = lines.length === 0 && !wantMarkets();
     const item = (name, color) => {
       const span = el('span', 'legend-item');
       const sw = el('span', 'legend-swatch');
@@ -374,6 +380,7 @@ export function mountRangeChart(section, { series, label, format, axisFormat, ch
     for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.range === range));
     summary.textContent = 'Loading…';
     note.hidden = true;
+    if (marketsButton) holdLegend();
     let data;
     try {
       data = await getHistory(series, range, { markets: wantMarkets() });

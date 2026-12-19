@@ -179,7 +179,7 @@ renderPlaceholders();
 
 mountRangeChart(document.getElementById('price-chart'), {
   series: 'price', label: 'XBT price', format: f.fmtUsd, axisFormat: f.fmtAxisPrice, defaultRange: '1d', noteOnAll: true,
-  // MARKETS button: each market's own line (red NonKYC, green AnonKyc; Chris's pick, 2026-12-19).
+  // MARKETS button, on by default: each market's own line (red NonKYC, green AnonKyc; Chris's pick, 2026-12-19).
   markets: { 'nonkyc:XBT_USDT': '#ff4d4d', 'anonkyc:XBT_USDC': '#4cd964' },
 });
 

@@ -204,7 +204,7 @@ td.num.left { text-align: left; }
 .tab-ma[data-ma="200"] { --ma: #7fb3ff; }
 .tab-ma[aria-pressed="true"]::before { border-top-color: #0a0a0a; }
 .tab-markets::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; background: linear-gradient(90deg, #ff4d4d 50%, #4cd964 50%); }
-.chart-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; margin: 0.6rem 0 0; font-size: 0.875rem; color: var(--ink-soft); }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; margin: 0.6rem 0 0; font-size: 0.875rem; line-height: 1.4; min-height: 1.4em; color: var(--ink-soft); }
 .chart-legend[hidden] { display: none; }
 .legend-item { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
 .legend-swatch { display: inline-block; width: 14px; height: 4px; border-radius: 2px; }
