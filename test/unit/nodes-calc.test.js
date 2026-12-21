@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sliceHistory, windowProgress, syncShares, shareOf, NODE_RANGES } from '../../site/js/nodes-calc.js';
+import { sliceHistory, windowProgress, firstMaturity, syncShares, shareOf, NODE_RANGES } from '../../site/js/nodes-calc.js';
 
 const DAY = 86_400;
 const T = 1_791_669_630;
@@ -39,6 +39,20 @@ test('windowProgress: share of the activation window, clamped, with blocks remai
   assert.deepEqual(windowProgress(990000, 973440, 979920), { pct: 100, remaining: 0, complete: true });
   assert.deepEqual(windowProgress(null, 973440, 979920), { pct: null, remaining: null, complete: false });
   assert.deepEqual(windowProgress(976572, 979920, 973440), { pct: null, remaining: null, complete: false });
+});
+
+test('firstMaturity: 144 blocks a day from the first locked reward, at the average block time', () => {
+  const rule = '180-day rolling coinbase maturity';
+  const chain = { height: 987061, avgBlockSeconds: 650, tipTime: 1_797_895_885 };
+  const eta = (1_797_895_885 + 18_778 * 650) * 1000;
+  assert.deepEqual(firstMaturity(rule, 979919, chain), { days: 180, height: 1005839, reached: false, eta });
+  assert.equal(firstMaturity(rule, 979919, { ...chain, height: 1005838 }).reached, false);
+  assert.deepEqual(firstMaturity(rule, 979919, { ...chain, height: 1005839 }), { days: 180, height: 1005839, reached: true, eta: null });
+  assert.equal(firstMaturity('365-day maturity', 979919, chain).height, 979919 + 365 * 144);
+  assert.equal(firstMaturity(rule, 979919, null).eta, null);
+  assert.equal(firstMaturity(rule, 979919, { height: 987061 }).eta, null);
+  assert.equal(firstMaturity('Coinbase lock', 979919, chain), null);
+  assert.equal(firstMaturity(rule, null, chain), null);
 });
 
 test('syncShares: four buckets in order with their share of the total', () => {
