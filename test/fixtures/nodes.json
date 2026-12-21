@@ -20,6 +20,7 @@
   "short": "180-day maturity",
   "startHeight": 973440,
   "endHeight": 979920,
+  "endTime": null,
   "enforcing": 816,
   "notEnforcing": 146
  },

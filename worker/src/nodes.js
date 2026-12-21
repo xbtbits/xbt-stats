@@ -150,6 +150,8 @@ export async function fetchNodes(fetchFn) {
       ...parsePolicy(data.policy),
       startHeight: nonNeg(data.activation_height, 'activation_height'),
       endHeight: nonNeg(data.activation_end_height, 'activation_end_height'),
+      // Set when the rule ends at a time (unix seconds): endHeight is then only the census's own bound, not the end.
+      endTime: data.activation_end_time == null ? null : nonNeg(data.activation_end_time, 'activation_end_time'),
       enforcing: total(syncCounts(byEnforcement?.enforcing, 'enforcing')),
       notEnforcing: total(syncCounts(byEnforcement?.not_enforcing, 'not_enforcing')),
     },

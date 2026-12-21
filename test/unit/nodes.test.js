@@ -98,11 +98,18 @@ test('fetchNodes builds the /api/nodes body from the three census files', async 
   assert.equal(body.responding, 1396);
   assert.deepEqual(body.stable, { count: 825, observed: 957, window: '1d', thresholdPct: 90 });
   assert.equal(body.maxHeight, 976603);
-  assert.deepEqual(body.softFork, { name: '180-day rolling coinbase maturity', short: '180-day maturity', startHeight: 973440, endHeight: 979920, enforcing: 816, notEnforcing: 146 });
+  assert.deepEqual(body.softFork, { name: '180-day rolling coinbase maturity', short: '180-day maturity', startHeight: 973440, endHeight: 979920, endTime: null, enforcing: 816, notEnforcing: 146 });
   assert.deepEqual(body.sync, { tip: 945, near: 14, day: 1, behind: 2 });
   assert.equal(body.versions.length, 13);
   assert.equal(body.history.length, 6);
   assert.deepEqual(Object.keys(body).sort(), ['history', 'known', 'maxHeight', 'reachable', 'responding', 'softFork', 'source', 'stable', 'sync', 'updatedAt', 'v', 'versions'].sort());
+});
+
+test('a rule that ends at a time passes its end time on', async () => {
+  const data = { ...censusData(), activation_end_time: 1819756800 };
+  assert.equal((await fetchNodes(fakeFetch(censusRoutes({ data })))).softFork.endTime, 1819756800);
+  data.activation_end_time = 'soon';
+  await assert.rejects(fetchNodes(fakeFetch(censusRoutes({ data }))), /activation_end_time/);
 });
 
 test('the response never contains a node address from the census', async () => {

@@ -134,6 +134,21 @@ test('a finished activation window says Complete', async ({ page }) => {
   await expect(page.locator('[data-k="fork.remaining"]')).toHaveText('Complete');
 });
 
+test('a window that ends on a date shows the date and estimates the blocks left', async ({ page }) => {
+  const snap = JSON.parse(readFileSync(new URL('../fixtures/snapshot.json', import.meta.url), 'utf8'));
+  const { height, avgBlockSeconds, tipTime } = snap.chain;
+  const endTime = 1819756800; // 2027-09-01 00:00 UTC
+  const softFork = { ...nodes.softFork, endHeight: 1050000, endTime };
+  await page.route('**/api/nodes', (r) => r.fulfill({ json: { ...nodes, softFork } }));
+  await page.clock.setFixedTime(AT);
+  await page.goto('/nodes');
+  const left = Math.ceil((endTime - tipTime) / avgBlockSeconds);
+  await expect(page.locator('[data-k="fork.window"]')).toHaveText('973,440 → Sep 1, 2027');
+  await expect(page.locator('[data-k="fork.remaining"]')).toHaveText(left.toLocaleString('en-US'));
+  await expect(page.locator('[data-k="fork.progress"]')).toHaveText(`${(((height - 973440) / (height - 973440 + left)) * 100).toFixed(1)}%`);
+  await expect(page.locator('.row dt', { hasText: 'Blocks remaining (est.)' })).toHaveCount(1);
+});
+
 test('unavailable node data shows a notice and dashes', async ({ page }) => {
   const errors = watchErrors(page);
   await page.route('**/api/nodes', (r) => r.fulfill({ status: 503, json: { error: 'temporarily unavailable' } }));
