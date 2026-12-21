@@ -5,7 +5,7 @@ import { el, setText, notice, showTop } from './dom.js';
 import { ledBar, setLeds } from './leds.js';
 import { lineChart } from './chart-common.js';
 import { summarize } from './summary.js';
-import { sliceHistory, windowProgress, firstMaturity, syncShares, shareOf, NODE_RANGES } from './nodes-calc.js';
+import { sliceHistory, windowProgress, windowEnd, firstMaturity, syncShares, shareOf, NODE_RANGES } from './nodes-calc.js';
 
 const GREEN = '#6cc04a';
 const KNOWN = 'rgba(250, 250, 250, 0.6)';
@@ -54,11 +54,15 @@ function renderFork(n) {
   setText('fork.rule', sf.short ?? sf.name ?? '—');
   const rule = document.querySelector('[data-k="fork.rule"]');
   if (sf.name && sf.name !== sf.short) rule.title = sf.name; else rule.removeAttribute('title');
-  setText('fork.window', `${f.fmtInt(sf.startHeight)} → ${f.fmtInt(sf.endHeight)}`);
+  const timed = sf.endTime != null; // ends on a date, not at a height
+  setText('fork.window', `${f.fmtInt(sf.startHeight)} → ${timed ? f.fmtDate(sf.endTime * 1000, 'UTC') : f.fmtInt(sf.endHeight)}`);
   const share = shareOf(sf.enforcing, n.reachable);
   setText('fork.enforcing', share == null ? f.fmtInt(sf.enforcing) : `${f.fmtInt(sf.enforcing)} (${pctText(share)})`);
   setText('fork.notEnforcing', f.fmtInt(sf.notEnforcing));
-  const p = windowProgress(chain?.height, sf.startHeight, sf.endHeight);
+  const p = windowProgress(chain?.height, sf.startHeight, windowEnd(sf, chain));
+  for (const [k, label] of [['progress', 'Window progress'], ['remaining', 'Blocks remaining']]) {
+    document.querySelector(`[data-k="fork.${k}"]`).previousElementSibling.textContent = timed && !p.complete ? `${label} (est.)` : label;
+  }
   setText('fork.progress', pctText(p.pct));
   setText('fork.remaining', p.complete ? 'Complete' : f.fmtInt(p.remaining));
   renderMaturity(sf);

@@ -29,6 +29,15 @@ export function windowProgress(height, start, end) {
   return { pct, remaining, complete: height >= end };
 }
 
+// The height the window ends at. A rule that ends at a time (`endTime`, unix seconds) has no
+// fixed end height: estimate it at the current average block time. Null while unknown.
+export function windowEnd({ endHeight, endTime }, chain) {
+  if (endTime == null) return endHeight;
+  const { height, avgBlockSeconds: avg, tipTime } = chain ?? {};
+  if (!ok(height) || !ok(avg) || avg <= 0 || !ok(tipTime)) return null;
+  return height + Math.max(0, Math.ceil((endTime - tipTime) / avg));
+}
+
 const BLOCKS_PER_DAY = 144;
 
 // When the first reward mined under the lock can be spent. The lock is counted in blocks

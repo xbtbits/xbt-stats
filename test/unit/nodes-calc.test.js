@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sliceHistory, windowProgress, firstMaturity, syncShares, shareOf, NODE_RANGES } from '../../site/js/nodes-calc.js';
+import { sliceHistory, windowProgress, windowEnd, firstMaturity, syncShares, shareOf, NODE_RANGES } from '../../site/js/nodes-calc.js';
 
 const DAY = 86_400;
 const T = 1_791_669_630;
@@ -39,6 +39,17 @@ test('windowProgress: share of the activation window, clamped, with blocks remai
   assert.deepEqual(windowProgress(990000, 973440, 979920), { pct: 100, remaining: 0, complete: true });
   assert.deepEqual(windowProgress(null, 973440, 979920), { pct: null, remaining: null, complete: false });
   assert.deepEqual(windowProgress(976572, 979920, 973440), { pct: null, remaining: null, complete: false });
+});
+
+test('windowEnd: the fixed height, or an estimate when the rule ends at a time', () => {
+  const chain = { height: 987061, avgBlockSeconds: 600, tipTime: 1_819_756_800 - 6_000_001 };
+  assert.equal(windowEnd({ endHeight: 979920, endTime: null }, null), 979920);
+  assert.equal(windowEnd({ endHeight: 979920 }, chain), 979920);
+  const rule = { endHeight: 1050000, endTime: 1_819_756_800 };
+  assert.equal(windowEnd(rule, chain), 987061 + 10_001);
+  assert.equal(windowEnd(rule, null), null);
+  assert.equal(windowEnd(rule, { height: 987061 }), null);
+  assert.equal(windowProgress(987061, 979919, windowEnd(rule, { ...chain, tipTime: 1_819_756_900 })).complete, true);
 });
 
 test('firstMaturity: 144 blocks a day from the first locked reward, at the average block time', () => {
