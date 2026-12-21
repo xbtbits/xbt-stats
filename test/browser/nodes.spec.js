@@ -42,6 +42,10 @@ test('renders counters, sync, soft fork and versions from /api/nodes', async ({ 
   await expect(page.locator('[data-k="fork.notEnforcing"]')).toHaveText('146');
   await expect(page.locator('[data-k="fork.progress"]')).toHaveText('48.3%'); // snapshot height 976,572
   await expect(page.locator('[data-k="fork.remaining"]')).toHaveText('3,348');
+  const maturity = page.locator('.row', { has: page.locator('[data-k="fork.maturity"]') });
+  await expect(maturity.locator('dt')).toHaveText('First 180-day maturity (est.)');
+  await expect(maturity.locator('dd')).toHaveText('Feb 22, 2027');
+  await expect(maturity.locator('dd')).toHaveAttribute('title', /block 973,440 can be spent from block 999,360/);
   await expect(page.locator('#fork-progress')).toHaveAttribute('aria-valuenow', '48.3');
 
   const versions = page.locator('#versions li');

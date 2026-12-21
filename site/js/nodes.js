@@ -5,14 +5,14 @@ import { el, setText, notice, showTop } from './dom.js';
 import { ledBar, setLeds } from './leds.js';
 import { lineChart } from './chart-common.js';
 import { summarize } from './summary.js';
-import { sliceHistory, windowProgress, syncShares, shareOf, NODE_RANGES } from './nodes-calc.js';
+import { sliceHistory, windowProgress, firstMaturity, syncShares, shareOf, NODE_RANGES } from './nodes-calc.js';
 
 const GREEN = '#6cc04a';
 const KNOWN = 'rgba(250, 250, 250, 0.6)';
 const REFRESH_MS = 10 * 60_000;
 
 let nodes = null;
-let height = null; // current chain height from /api/snapshot, for the window progress
+let chain = null; // the chain part of /api/snapshot, for the window progress and the maturity date
 let lastFetch = 0;
 const savedRange = loadPref('nodes:range', 'all');
 let range = NODE_RANGES.includes(savedRange) ? savedRange : 'all';
@@ -39,6 +39,16 @@ function renderSync(sync) {
     `Sync status: ${shares.map((s) => `${f.fmtInt(s.count)} ${s.label.toLowerCase()}`).join(', ')}`);
 }
 
+function renderMaturity(sf) {
+  const m = firstMaturity(sf.name, sf.startHeight, chain);
+  const value = document.querySelector('[data-k="fork.maturity"]');
+  value.closest('.row').hidden = !m; // a rule with no length in days has no date to show
+  if (!m) return;
+  value.previousElementSibling.textContent = `First ${m.days}-day maturity${m.reached ? '' : ' (est.)'}`;
+  setText('fork.maturity', m.reached ? 'Reached' : f.fmtDate(m.eta));
+  value.title = `The reward from block ${f.fmtInt(sf.startHeight)} can be spent from block ${f.fmtInt(m.height)}. Each later reward unlocks ${f.fmtInt(m.height - sf.startHeight)} blocks after its own block.`;
+}
+
 function renderFork(n) {
   const sf = n.softFork;
   setText('fork.rule', sf.short ?? sf.name ?? '—');
@@ -48,9 +58,10 @@ function renderFork(n) {
   const share = shareOf(sf.enforcing, n.reachable);
   setText('fork.enforcing', share == null ? f.fmtInt(sf.enforcing) : `${f.fmtInt(sf.enforcing)} (${pctText(share)})`);
   setText('fork.notEnforcing', f.fmtInt(sf.notEnforcing));
-  const p = windowProgress(height, sf.startHeight, sf.endHeight);
+  const p = windowProgress(chain?.height, sf.startHeight, sf.endHeight);
   setText('fork.progress', pctText(p.pct));
   setText('fork.remaining', p.complete ? 'Complete' : f.fmtInt(p.remaining));
+  renderMaturity(sf);
   const bar = document.getElementById('fork-progress');
   setLeds(bar, [{ pct: p.pct ?? 0 }]);
   if (p.pct == null) bar.removeAttribute('aria-valuenow');
@@ -114,7 +125,7 @@ function renderClock() {
 async function refresh() {
   lastFetch = Date.now();
   const [n, s] = await Promise.allSettled([getNodes(), getSnapshot()]);
-  if (s.status === 'fulfilled' && typeof s.value?.chain?.height === 'number') height = s.value.chain.height;
+  if (s.status === 'fulfilled' && typeof s.value?.chain?.height === 'number') chain = s.value.chain;
   if (n.status === 'fulfilled') {
     nodes = n.value;
     notice('offline', false, '');

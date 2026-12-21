@@ -157,6 +157,7 @@ h2 { font-family: var(--cyber); font-size: 0.6875rem; font-weight: 400; letter-s
 .stats { margin: 0; }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 7px 0; font-size: 0.9375rem; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 .row:last-child { border-bottom: 0; }
+.row[hidden] { display: none; }
 .row dt { color: var(--ink-soft); font-weight: 400; }
 .row dd { margin: 0; text-align: right; font-weight: 600; color: var(--ink); white-space: nowrap; } /* the label wraps, never the value */
 

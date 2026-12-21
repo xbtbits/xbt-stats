@@ -29,6 +29,23 @@ export function windowProgress(height, start, end) {
   return { pct, remaining, complete: height >= end };
 }
 
+const BLOCKS_PER_DAY = 144;
+
+// When the first reward mined under the lock can be spent. The lock is counted in blocks
+// (Knots: 180 * 144 from the reward's own block) and the census gives its length only in the
+// rule's name, "180-day …". Estimated at the current average block time, like the halving
+// date. `chain` is { height, avgBlockSeconds, tipTime }.
+export function firstMaturity(ruleName, start, chain) {
+  const days = Number(/(\d+)-day\b/i.exec(ruleName ?? '')?.[1]);
+  if (!(days > 0) || !ok(start)) return null;
+  const height = start + days * BLOCKS_PER_DAY;
+  const { height: tip, avgBlockSeconds: avg, tipTime } = chain ?? {};
+  if (!ok(tip)) return { days, height, reached: false, eta: null };
+  if (tip >= height) return { days, height, reached: true, eta: null };
+  if (!ok(avg) || avg <= 0 || !ok(tipTime)) return { days, height, reached: false, eta: null };
+  return { days, height, reached: false, eta: (tipTime + (height - tip) * avg) * 1000 };
+}
+
 const SYNC = [['tip', 'At tip'], ['near', 'Near tip'], ['day', 'Within a day'], ['behind', 'Behind']];
 
 export function syncShares(sync) {
