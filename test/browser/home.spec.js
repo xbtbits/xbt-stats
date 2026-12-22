@@ -35,7 +35,7 @@ test('renders the dashboard from a snapshot', async ({ page }) => {
   await expect(page.locator('[data-k="chain.supply"]')).toHaveText('20,114,290.63 XBT');
   await expect(page.locator('[data-k="mining.hashrate"]')).toHaveText(['43.30 PH/s', '43.30 PH/s']);
   await expect(page.locator('[data-k="difficulty.difficulty"]')).toHaveText('21.85 E');
-  await expect(page.locator('[data-k="price.marketCap"]')).toHaveText('$17.14B');
+  await expect(page.locator('[data-k="price.marketCap"]')).toHaveText('$17,137,114,039');
   await expect(page.locator('[data-k="halving.date"]')).toHaveText('Dec 18, 2027');
   await expect(page.locator('[data-k="price.sources"]')).toHaveText('USD via NonKYC XBT/USDT, AnonKyc XBT/USDC');
   await expect(page.locator('#pools li')).toHaveCount(3);
@@ -117,23 +117,25 @@ test('becoming visible refreshes immediately', async ({ page }) => {
   await expect.poll(() => hits).toBe(before + 1);
 });
 
-test('the price panel shows the live price label and all seven stats', async ({ page }) => {
+test('the price panel shows the live price label, market cap, supply and six stats', async ({ page }) => {
   await page.clock.setFixedTime(FRESH);
   await page.goto('/');
   const panel = page.locator('section.price-panel');
   await expect(panel).toHaveCount(1);
   await expect(panel.locator('#price-title')).toHaveText(/XBT live price \(USD\)/i);
   await expect(panel.locator('.price-stats dt')).toHaveText([
-    /24h high/i, /24h low/i, /24h vol \(XBT\)/i, /24h vol \(USD\)/i, /ATH \(USD\)/i, /market cap/i, /sats per USD/i,
+    /24h high/i, /24h low/i, /24h vol \(XBT\)/i, /24h vol \(USD\)/i, /ATH \(USD\)/i, /bits per USD/i,
   ]);
+  await expect(panel.locator('.market-size dt')).toHaveText([/market cap/i, /circulating supply/i]);
+  await expect(panel.locator('[data-k="chain.supplyWhole"]')).toHaveText('20,114,291 XBT');
   await expect(panel.locator('[data-k="price.high24h"]')).toHaveText('$930.00');
   await expect(panel.locator('[data-k="price.low24h"]')).toHaveText('$839.07');
   await expect(panel.locator('[data-k="price.volBase24h"]')).toHaveText('1,201 XBT');
   await expect(panel.locator('[data-k="price.volUsd24h"]')).toHaveText('$1.08M');
   await expect(panel.locator('[data-k="price.ath"]')).toHaveText('$1,187.00');
   await expect(panel.locator('[data-k="price.ath"]')).toHaveAttribute('title', 'Highest hourly close since Sep 10, 2026 · set Sep 15, 2026');
-  await expect(panel.locator('[data-k="price.marketCap"]')).toHaveText('$17.14B');
-  await expect(panel.locator('[data-k="price.satsPerUsd"]')).toHaveText('117,372');
+  await expect(panel.locator('[data-k="price.marketCap"]')).toHaveText('$17,137,114,039');
+  await expect(panel.locator('[data-k="price.bitsPerUsd"]')).toHaveText('1,173.72'); // 117,372 sats
   await expect(panel.locator('#price-chart .plot')).toHaveCount(1);
   await expect(panel.locator('.source-line')).toContainText('USD via');
   // the price panel comes first, then the counter strip (decorative terminal labels may sit between)
@@ -146,11 +148,86 @@ test('the price panel shows the live price label and all seven stats', async ({ 
   await expect(page.locator('.hero, .chart-card')).toHaveCount(0);
 });
 
+test('market cap is green when the 24h price change is up, red when down, plain when flat or unknown; supply stays white', async ({ page }) => {
+  let changePct24h = 2.4;
+  await page.route('**/api/snapshot', (r) => r.fulfill({ json: { ...snapshot, price: { ...snapshot.price, changePct24h } } }));
+  await page.clock.setFixedTime(FRESH);
+  const cap = page.locator('[data-k="price.marketCap"]');
+  const color = (l) => l.evaluate((e) => getComputedStyle(e).color);
+  const WHITE = 'rgb(250, 250, 250)';
+  for (const [pct, dir, want] of [[2.4, 'up', 'rgb(108, 192, 74)'], [-2.4, 'down', 'rgb(255, 90, 78)'], [0.001, 'flat', WHITE], [null, 'flat', WHITE]]) {
+    changePct24h = pct;
+    await page.goto('/');
+    await expect(cap).toHaveText('$17,137,114,039');
+    await expect(cap).toHaveAttribute('data-dir', dir);
+    expect(await color(cap)).toBe(want);
+    expect(await color(page.locator('[data-k="chain.supplyWhole"]'))).toBe(WHITE);
+  }
+});
+
+test('market cap keeps the 24h color when another chart range is picked', async ({ page }) => {
+  await marketsOff(page);
+  await page.clock.setFixedTime(FRESH);
+  await page.goto('/');
+  await page.locator('#price-chart [data-range="7d"]').click();
+  await expect(page.locator('[data-k="price.changeLine"]')).toHaveAttribute('data-dir', 'up');
+  await expect(page.locator('[data-k="price.marketCap"]')).toHaveAttribute('data-dir', 'down');
+});
+
+test('the supply bar lights the issued share of 21M', async ({ page }) => {
+  await page.clock.setFixedTime(FRESH);
+  await page.goto('/');
+  const bar = page.locator('.market-size .leds');
+  await expect(bar.locator('.on').first()).toBeVisible();
+  const { lit, all } = await bar.evaluate((b) => ({ lit: b.querySelectorAll('i.on').length, all: b.children.length }));
+  expect(all).toBeGreaterThan(20);
+  expect(lit).toBe(Math.floor((snapshot.chain.percentIssued / 100) * all));
+});
+
+for (const [width, perRow] of [[1280, 6], [960, 6], [959, 3], [768, 3], [700, 3], [390, 2]]) {
+  test(`the six price stats fill even rows of ${perRow} at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.clock.setFixedTime(FRESH);
+    await page.goto('/');
+    await expect(page.locator('[data-k="price.ath"]')).toHaveText('$1,187.00');
+    const tops = await page.locator('.price-stats dt').evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect([...new Set(tops)].map((t) => tops.filter((x) => x === t).length)).toEqual(Array(6 / perRow).fill(perRow));
+  });
+}
+
+for (const width of [1280, 1024, 768, 700, 430, 390, 375]) {
+  test(`market cap and supply fit at ${width}px, beside the price from 700px up`, async ({ page }) => {
+    // Ten times the December 2026 price, half as much again as the all-time high.
+    await page.route('**/api/snapshot', (r) => r.fulfill({ json: { ...snapshot, price: { ...snapshot.price, usd: 2499.99, marketCapUsd: 50_368_000_000 } } }));
+    await page.setViewportSize({ width, height: 900 });
+    await page.clock.setFixedTime(FRESH);
+    await page.goto('/');
+    await expect(page.locator('[data-k="price.marketCap"]')).toHaveText('$50,368,000,000');
+    await page.evaluate(() => document.fonts.ready);
+    const r = await page.evaluate(() => {
+      const box = (q) => document.querySelector(q).getBoundingClientRect();
+      const text = (q) => { const g = document.createRange(); g.selectNodeContents(document.querySelector(q)); return g.getBoundingClientRect(); };
+      return { panel: box('.price-panel'), price: text('.hero-price'), block: box('.market-size'), cap: text('[data-k="price.marketCap"]'), supply: text('[data-k="chain.supplyWhole"]'),
+        overflow: document.querySelector('.price-top').scrollWidth - document.querySelector('.price-top').clientWidth };
+    });
+    expect(r.overflow).toBeLessThanOrEqual(0);
+    expect(r.cap.right).toBeLessThan(r.supply.left - 6); // a visible gap
+    expect(r.supply.right).toBeLessThan(r.panel.right - 10);
+    expect(Math.abs(r.cap.top - r.supply.top)).toBeLessThan(2);
+    if (width >= 700) {
+      expect(r.block.top).toBeLessThan(r.price.bottom);
+      expect(r.block.left).toBeGreaterThan(r.price.right);
+    } else expect(r.block.top).toBeGreaterThan(r.price.bottom);
+  });
+}
+
 test('without a price the panel shows dashes', async ({ page }) => {
   await page.route('**/api/snapshot', (r) => r.fulfill({ json: empty }));
   await page.clock.setFixedTime(FRESH);
   await page.goto('/');
-  await expect(page.locator('[data-k="price.satsPerUsd"]')).toHaveText('—');
+  await expect(page.locator('[data-k="price.bitsPerUsd"]')).toHaveText('—');
+  await expect(page.locator('[data-k="price.marketCap"]')).toHaveText('—');
+  await expect(page.locator('[data-k="price.marketCap"]')).toHaveAttribute('data-dir', 'flat');
   await expect(page.locator('[data-k="price.ath"]')).not.toHaveAttribute('title', /./);
   await expect(page.locator('[data-k="price.changeLine"]')).toHaveText('—');
   await expect(page.locator('[data-k="price.changeLine"]')).toHaveAttribute('data-dir', 'flat');

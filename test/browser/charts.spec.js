@@ -191,7 +191,7 @@ test('an MA with too little history says when it becomes available, and toggling
   expect(priceRequests).toBe(before);
 });
 
-test('MARKETS is on by default: a red NonKYC and a green AnonKyc line with name tags, the gold tag reads Price Ave', async ({ page }) => {
+test('MARKETS is on by default: a red NonKYC and a violet AnonKyc line with name tags, the gold tag reads Price Ave', async ({ page }) => {
   await page.clock.setFixedTime(FRESH);
   await page.goto('/');
   const plot = page.locator('#price-chart .plot');
@@ -200,7 +200,15 @@ test('MARKETS is on by default: a red NonKYC and a green AnonKyc line with name 
   await expect(plot).toHaveAttribute('data-series-count', '4');
   await expect(plot.locator('.chart-tag')).toHaveText(['Price Ave 237.49', 'NonKYC 236.02', 'AnonKyc 293.15']);
   const colors = await plot.locator('.chart-tag').evaluateAll((ts) => ts.map((t) => getComputedStyle(t).backgroundColor));
-  expect(colors.slice(1)).toEqual(['rgb(255, 77, 77)', 'rgb(76, 217, 100)']);
+  expect(colors.slice(1)).toEqual(['rgb(255, 77, 77)', 'rgb(177, 140, 255)']);
+  // Market names are in small caps (NonKYC, AnonKyc); "Price Ave" is not. No tag runs past the card's edge.
+  const small = await plot.locator('.chart-tag').evaluateAll((ts) => ts.map((t) => [...t.querySelectorAll('.sc')].map((s) => {
+    const cs = getComputedStyle(s);
+    return `${s.textContent} ${cs.textTransform} ${(parseFloat(cs.fontSize) / parseFloat(getComputedStyle(t).fontSize)).toFixed(2)}`;
+  })));
+  expect(small).toEqual([[], ['on uppercase 0.80'], ['non uppercase 0.80', 'yc uppercase 0.80']]);
+  const room = await plot.locator('.chart-tag').evaluateAll((ts) => ts.map((t) => t.closest('.card').getBoundingClientRect().right - t.getBoundingClientRect().right));
+  for (const r of room) expect(r).toBeGreaterThanOrEqual(5);
   // Tags never overlap.
   const boxes = await plot.locator('.chart-tag').evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect()).map((r) => [r.top, r.bottom]).sort((a, b) => a[0] - b[0]));
   for (let i = 1; i < boxes.length; i++) expect(boxes[i][0]).toBeGreaterThanOrEqual(boxes[i - 1][1]);

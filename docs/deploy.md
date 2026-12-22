@@ -59,7 +59,7 @@ History: Neoxa's feed froze at $199 on 2026-12-01 while NonKYC renamed its pair 
 
 ## Market lines on the price chart (MARKETS button)
 
-The dashboard's MARKETS button draws each market's own price (red NonKYC, green AnonKyc) over the gold average, which is labelled "Price Ave" while they show. It covers 1H, 1D, 7D and 1M only (`markets=1` on `/api/history?series=price`). Where the lines come from:
+The dashboard's MARKETS button draws each market's own price (red NonKYC, violet AnonKyc) over the gold average, which is labelled "Price Ave" while they show. It covers 1H, 1D, 7D and 1M only (`markets=1` on `/api/history?series=price`). Where the lines come from:
 - 1H: raw rows in `price_points`.
 - 1D: `series:24h:markets` in kv, written by the same 5-minute scan as `series:24h` (no extra rows read).
 - 7D and 1M: the `price_hourly_venue` table (one row per market per hour), filled by the 5-minute rollup. The first rollup after deploy copies every older hour still in the raw rows, once (kv row `backfill:venueHourly`).

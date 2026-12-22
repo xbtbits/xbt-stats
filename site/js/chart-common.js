@@ -70,24 +70,31 @@ function makeTooltip(container, { format, changeFormat, first, extras = [], main
 
 const TAG_FALLBACK_CLEARANCE = 16; // px, until the tag has rendered
 const TAG_PAD = 6;
+const SMALL_CAPS = 0.8; // size of a small cap next to a full one; keep in step with .chart-tag .sc
 
 const lastValue = (ys) => { for (let i = ys.length - 1; i >= 0; i -= 1) if (ys[i] != null) return ys[i]; return null; };
 const NARROW = window.matchMedia('(max-width: 699px)'); // phones: tags show the value only (names are in the legend)
 
 // Box on the value axis at the height of a series' last point: gold for the main line;
-// market lines get their own colour and a name ("NonKYC 236.02", or the value alone on phones).
+// market lines get their own colour and a name in small caps ("NonKYC 236.02", or the value alone on phones).
 function makeTag(container, axisFormat, { idx = 1, name = null, color = null } = {}) {
   const tag = el('div', 'chart-tag num');
   if (color) tag.style.background = color;
   container.append(tag);
-  const text = (v) => (name && !NARROW.matches ? `${name} ${axisFormat(v)}` : axisFormat(v));
+  // The tag's text in pieces: [text, is it small caps?]. Only a market's name has small caps.
+  const pieces = (v) => {
+    const value = axisFormat(v);
+    if (!name || NARROW.matches) return [[value, false]];
+    const parts = color ? name.match(/[a-z]+|[^a-z]+/g).map((p) => [p, /[a-z]/.test(p)]) : [[name, false]];
+    return [...parts, [` ${value}`, false]];
+  };
   let y = null; // px from the top of the container, centre of the tag
   // Step 1: text and wanted height. Step 2 (place): the final top, after tags are pushed apart.
   function measure(u) {
     const last = lastValue(u.data[idx]);
     if (last == null) { tag.hidden = true; y = null; return null; }
     tag.hidden = false;
-    tag.textContent = text(last);
+    tag.replaceChildren(...pieces(last).map(([t, small]) => (small ? el('span', 'sc', t) : t)));
     const box = container.getBoundingClientRect();
     const over = u.over.getBoundingClientRect();
     y = over.top - box.top + u.valToPos(last, 'y');
@@ -103,10 +110,11 @@ function makeTag(container, axisFormat, { idx = 1, name = null, color = null } =
   function widthFor(v) {
     const cs = getComputedStyle(tag);
     // Built by hand: cs.font is empty when font-variant-numeric is set (as on .num).
-    const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    const t = text(v);
-    const spacing = (parseFloat(cs.letterSpacing) || 0) * t.length;
-    return textWidth(t, font) + spacing + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+    const font = (scale) => `${cs.fontStyle} ${cs.fontWeight} ${parseFloat(cs.fontSize) * scale}px ${cs.fontFamily}`;
+    const spacing = parseFloat(cs.letterSpacing) || 0;
+    const w = pieces(v).reduce((sum, [t, small]) => sum + spacing * t.length
+      + (small ? textWidth(t.toUpperCase(), font(SMALL_CAPS)) : textWidth(t, font(1))), 0);
+    return w + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
   }
   // Hide the axis label within half the tag's height (plus a margin) of it.
   function clearance() {
@@ -236,7 +244,7 @@ function rangeSeconds(range, nowSec) {
 
 // Ranges with market lines (the raw prices behind them are kept 30 days).
 const MARKET_RANGES = ['1h', '1d', '7d', '1m'];
-const MARKET_FALLBACK_COLORS = ['#ff4d4d', '#4cd964', '#c792ea'];
+const MARKET_FALLBACK_COLORS = ['#ff4d4d', '#b18cff', '#22d3ee'];
 
 // A market's points placed on the main line's times: the nearest point within 3/4 of the
 // market's own usual spacing, else nothing, so a gap (a paused market) stays a gap.

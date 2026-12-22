@@ -101,7 +101,7 @@ h1:not(.stat-label) {
 h2 { font-family: var(--cyber); font-size: 0.6875rem; font-weight: 400; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 10px; color: var(--ink-faint); }
 .num { font-variant-numeric: tabular-nums; }
 .muted { color: var(--ink-faint); font-size: 0.8125rem; font-weight: 400; }
-.stat-label, .price-stats dt, .chart-stats dt, .counter dt, th {
+.stat-label, .market-size dt, .price-stats dt, .chart-stats dt, .counter dt, th {
   font-family: var(--cyber); color: var(--ink-faint); font-size: 0.65rem; font-weight: 400; text-transform: uppercase; letter-spacing: 0.06em;
 }
 .stat-label { margin: 0 0 6px; }
@@ -129,6 +129,20 @@ h2 { font-family: var(--cyber); font-size: 0.6875rem; font-weight: 400; letter-s
 .price-label { color: var(--ink-faint); font-size: 0.625rem; letter-spacing: 0.08em; } /* same colour as every other card title */
 .price-main .hero-price { margin: 0.1rem 0 0.25rem; }
 .change-line { font-size: 0.875rem; margin: 0; }
+/* Market cap and supply: beside the price from 700px up, a line of their own under it on phones */
+.market-size { display: grid; grid-template-columns: auto auto; align-self: center; margin: 0; }
+.market-size div { padding: 4px 1.5rem; text-align: center; }
+.market-size div + div { border-left: 1px solid var(--edge); padding-right: 1rem; }
+.market-size dt { white-space: nowrap; }
+.market-size dd { margin: 0.4rem 0 0; font-size: 1.125rem; color: var(--ink); white-space: nowrap; }
+.market-size dd[data-dir="up"] { color: var(--up); }
+.market-size dd[data-dir="down"] { color: var(--down); }
+.market-size .leds { margin-top: 7px; justify-content: center; }
+@media (min-width: 700px) {
+  .price-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; } /* a grid never wraps: nothing moves when the numbers arrive */
+  .price-stats { grid-column: 1 / -1; }
+}
+@media (min-width: 700px) and (max-width: 899px) { .market-size dd { font-size: clamp(0.8125rem, 1.9vw, 1.0625rem); } .market-size div, .market-size div + div { padding-inline: 0.7rem; } }
 .price-stats, .chart-stats { display: flex; flex-wrap: wrap; align-items: center; row-gap: 0.9rem; margin: 0; min-width: 0; flex: 1 1 auto; }
 .price-stats div, .chart-stats div { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; padding: 0 1.1rem; border-left: 1px solid var(--edge); }
 .price-stats div:first-child, .chart-stats div:first-child { border-left: 0; }
@@ -140,6 +154,11 @@ h2 { font-family: var(--cyber); font-size: 0.6875rem; font-weight: 400; letter-s
 @media (min-width: 700px) {
   .chart-stats:has(> div:nth-child(8)) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .chart-stats:has(> div:nth-child(8)) > div:nth-child(4n + 1) { border-left: 0; }
+}
+/* Six price stats don't fit one line on a tablet: two even rows of three */
+@media (min-width: 700px) and (max-width: 959px) {
+  .price-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .price-stats > div:nth-child(3n + 1) { border-left: 0; }
 }
 .price-stats dt, .chart-stats dt { margin: 0; white-space: nowrap; }
 .price-stats dd, .chart-stats dd { margin: 0; font-size: 0.875rem; color: var(--ink); white-space: nowrap; }
@@ -204,7 +223,7 @@ td.num.left { text-align: left; }
 .tab-ma[data-ma="50"] { --ma: rgba(250, 250, 250, 0.75); }
 .tab-ma[data-ma="200"] { --ma: #7fb3ff; }
 .tab-ma[aria-pressed="true"]::before { border-top-color: #0a0a0a; }
-.tab-markets::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; background: linear-gradient(90deg, #ff4d4d 50%, #4cd964 50%); }
+.tab-markets::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; background: linear-gradient(90deg, #ff4d4d 50%, #b18cff 50%); }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; margin: 0.6rem 0 0; font-size: 0.875rem; line-height: 1.4; min-height: 1.4em; color: var(--ink-soft); }
 .chart-legend[hidden] { display: none; }
 .legend-item { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
@@ -232,6 +251,7 @@ td.num.left { text-align: left; }
 .chart-tip-value { color: var(--ink); font-size: 0.8125rem; }
 .chart-tip-date { color: var(--ink-faint); }
 .chart-tag { padding: 2px 6px; border-radius: 3px; background: var(--gold); color: #0a0a0a; font-size: 0.6875rem; line-height: 1.4; white-space: nowrap; }
+.chart-tag .sc { font-size: 0.8em; text-transform: uppercase; } /* small caps in market names; SMALL_CAPS in chart-common.js */
 @media (max-width: 699px) { .chart-tag { font-size: 0.625rem; padding: 2px 4px; letter-spacing: 0; } } /* phones: the tag sets the axis width, keep it compact */
 .chart-empty { color: var(--ink-faint); padding: 2rem 0; text-align: center; }
 .chart-summary, .chart-note, .chart-ma-note, .chart-markets-note { color: var(--ink-faint); font-size: 0.875rem; margin: 0.6rem 0 0; }
@@ -275,6 +295,11 @@ td.num.left { text-align: left; }
 @media (max-width: 1099px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 699px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
+  .market-size { flex: 1 0 100%; padding: 0.7rem 0; border-block: 1px solid var(--edge); }
+  .market-size div { padding: 0 6px 0 0; }
+  .market-size div + div { padding: 0 0 0 6px; }
+  .market-size dt { font-size: 0.6rem; }
+  .market-size dd { font-size: clamp(0.7rem, 3.2vw, 0.875rem); letter-spacing: 0; margin-top: 0.3rem; }
   .price-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem 1rem; }
   .price-stats div, .chart-stats div, .chart-stats div:first-child { padding: 0; border-left: 0; }
   .price-stats dd, .chart-stats dd, .chart-stats dt { white-space: normal; overflow-wrap: anywhere; }
@@ -316,7 +341,7 @@ td.num.left { text-align: left; }
 .prose h2 { font-size: 0.8125rem; color: var(--ink); margin-top: 1.6rem; line-height: 1.5; }
 
 /* Michroma numbers (owner choice) */
-.num, .hero-price.num, .counter dd, .row dd, .price-stats dd, .chart-stats dd, td.num { font-family: var(--cyber); font-weight: 400; letter-spacing: 0.01em; }
+.num, .hero-price.num, .counter dd, .row dd, .market-size dd, .price-stats dd, .chart-stats dd, td.num { font-family: var(--cyber); font-weight: 400; letter-spacing: 0.01em; }
 .hero-price.num { font-size: clamp(1.75rem, 4vw, 2.25rem); letter-spacing: 0.02em; }
 .counter dd { font-size: clamp(1.15rem, 2.4vw, 1.4rem); }
 .row dd, .price-stats dd, .chart-stats dd { font-size: 0.8125rem; }

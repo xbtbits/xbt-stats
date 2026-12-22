@@ -1,7 +1,7 @@
 import { getNodes, getSnapshot } from './api.js';
 import * as f from './format.js';
 import { el, setText, setChange, notice } from './dom.js';
-import { ledBar } from './leds.js';
+import { ledBar, setLeds } from './leds.js';
 import { mountRangeChart } from './chart-common.js';
 import { renderMaturity } from './maturity.js';
 import { sourceStatus } from './status.js';
@@ -12,10 +12,10 @@ const TEXT = {
   'price.low24h': (s) => f.fmtUsd(s.price?.low24h),
   'price.volBase24h': (s) => (s.price ? `${f.fmtNum(s.price.volBase24h, 0)} XBT` : '—'),
   'price.volUsd24h': (s) => f.fmtUsdCompact(s.price?.volUsd24h),
-  'price.marketCap': (s) => f.fmtUsdCompact(s.price?.marketCapUsd),
+  'price.marketCap': (s) => (s.price?.marketCapUsd != null ? `$${f.fmtInt(s.price.marketCapUsd)}` : '—'),
   'price.ath': (s) => f.fmtUsd(s.price?.ath?.usd),
-  // Whole sats one dollar buys (floored: 117,372.68 shows as 117,372).
-  'price.satsPerUsd': (s) => (s.price?.usd > 0 ? f.fmtInt(Math.floor(1e8 / s.price.usd)) : '—'),
+  // Bits one dollar buys (1 bit = 100 sats, BIP 176), floored to the sat: 117,372.68 sats shows as 1,173.72.
+  'price.bitsPerUsd': (s) => (s.price?.usd > 0 ? f.fmtNum(Math.floor(1e8 / s.price.usd) / 100) : '—'),
   'price.sources': (s) => {
     if (!s.price) return 'No price recorded yet';
     const withPrices = s.flags?.marketsDisagree;
@@ -24,6 +24,7 @@ const TEXT = {
   'chain.height': (s) => f.fmtInt(s.chain?.height),
   'chain.avgBlockTime': (s) => f.fmtClock(s.chain?.avgBlockSeconds),
   'chain.supply': (s) => f.fmtXbt(s.chain?.supplySats),
+  'chain.supplyWhole': (s) => f.fmtXbt(s.chain?.supplySats, 0, 0),
   'chain.percentIssued': (s) => f.fmtPct(s.chain?.percentIssued),
   'difficulty.difficulty': (s) => f.fmtDifficulty(s.difficulty?.difficulty),
   'difficulty.epoch': (s) => f.fmtInt(s.difficulty?.epoch),
@@ -82,6 +83,13 @@ function renderChangeLine(s) {
   setText('price.changePeriod', period);
 }
 
+// Market cap beside the price: green or red with the 24h price change, whatever range the
+// chart shows. The LED bar under the supply is the share of 21M issued so far.
+function renderMarketSize(s) {
+  document.querySelector('[data-k="price.marketCap"]').dataset.dir = f.change(s.price?.changePct24h).dir;
+  setLeds(document.getElementById('supply-leds'), [{ pct: s.chain?.percentIssued }]);
+}
+
 function renderAthTitle(s) {
   const text = f.athTitle(s.price?.ath?.at, s.price?.historySince);
   for (const node of document.querySelectorAll('[data-k="price.ath"]')) {
@@ -116,6 +124,7 @@ function render(s) {
   for (const [key, fn] of Object.entries(TEXT)) setText(key, fn(s));
   for (const [key, fn] of Object.entries(CHANGES)) setChange(key, fn(s));
   renderChangeLine(s);
+  renderMarketSize(s);
   renderAthTitle(s);
   renderPools(s.pools);
   renderRows('future-halvings', (s.halving?.future ?? []).map((h) => [
@@ -191,8 +200,8 @@ renderPlaceholders();
 
 mountRangeChart(document.getElementById('price-chart'), {
   series: 'price', label: 'XBT price', format: f.fmtUsd, axisFormat: f.fmtAxisPrice, defaultRange: '1d', noteOnAll: true,
-  // MARKETS button, on by default: each market's own line (red NonKYC, green AnonKyc; Chris's pick, 2026-12-19).
-  markets: { 'nonkyc:XBT_USDT': '#ff4d4d', 'anonkyc:XBT_USDC': '#4cd964' },
+  // MARKETS button, on by default: each market's own line (red NonKYC, violet AnonKyc: green means up).
+  markets: { 'nonkyc:XBT_USDT': '#ff4d4d', 'anonkyc:XBT_USDC': '#b18cff' },
 });
 
 refresh();
