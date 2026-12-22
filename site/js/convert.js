@@ -46,7 +46,7 @@ function recompute({ reformatSource }) {
     return;
   }
   setMessage('');
-  for (const k of others) inputs[k].value = r[k] == null ? '' : FORMAT[k](r[k]);
+  for (const k of others) inputs[k].value = r[k] == null ? '' : (k === 'xbt' ? m.formatWholeXbt : FORMAT[k])(r[k]);
   if (reformatSource) inputs[src].value = FORMAT[src](value);
 }
 
@@ -54,7 +54,7 @@ function renderRate(now) {
   const p = price();
   if (p == null) { rate.textContent = snapshot || offline ? '—' : 'Loading the live price…'; return; } // calm note until the first answer
   const ago = f.fmtAgo(now - snapshot.price.updatedAt);
-  rate.textContent = `1 XBT = ${f.fmtUsd(p)} · 1 USD = ${f.fmtNum(Math.floor(1e8 / p) / 100)} bits · price updated ${ago}`;
+  rate.textContent = `1 XBT = ${f.fmtUsd(p)} · 1 USD = ${f.fmtInt(Math.floor(1e8 / p))} bits · price updated ${ago}`;
 }
 
 // XBT in world currencies: 1 XBT in each, and bits per unit. The currency whose unit is
@@ -88,7 +88,7 @@ function renderWorld() {
     const parts = p == null ? null : m.fiatParts(p * rate, code);
     if (!parts) value.textContent = '—';
     else value.append(...parts.map(([kind, text]) => (kind === 'symbol' ? el('span', 'fiat-sym', text) : text)));
-    row.append(head, value, el('td', 'num', bits == null ? '—' : f.fmtNum(bits)));
+    row.append(head, value, el('td', 'num', bits == null ? '—' : f.fmtInt(bits)));
     return row;
   }));
   const link = el('a', null, fx.source.name);

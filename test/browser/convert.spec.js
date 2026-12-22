@@ -13,10 +13,10 @@ test('defaults to 1 XBT and shows the rate line', async ({ page }) => {
   await page.goto('/convert');
   await expect(page.locator('.convert-field label')).toHaveText(['XBT', 'Bits', 'SPM (SHA256)', 'USD']);
   await expect(page.getByLabel('XBT', { exact: true })).toHaveValue('1');
-  await expect(page.getByLabel('Bits')).toHaveValue('1,000,000');
+  await expect(page.getByLabel('Bits')).toHaveValue('100,000,000');
   await expect(page.getByLabel('USD')).toHaveValue('851.99');
   await expect(page.getByLabel('SPM (SHA256)')).toHaveValue('0.01703974'); // at the fixture's $50,000
-  await expect(page.locator('#convert-rate')).toHaveText('1 XBT = $851.99 · 1 USD = 1,173.72 bits · price updated 2 min ago');
+  await expect(page.locator('#convert-rate')).toHaveText('1 XBT = $851.99 · 1 USD = 117,372 bits · price updated 2 min ago');
   await expect(page.locator('.credit')).toHaveText('Converted at the live USD price (USDT/USDC markets counted as $1); SPM (SHA256) uses the live BTC price from Coinbase or Kraken; other currencies use today’s exchange rates.');
   await expect(page.locator('footer')).toContainText('Not financial advice.'); // said once, in the footer
   await expect(page.locator('nav.nav a[aria-current="page"]')).toHaveText('Converter');
@@ -32,7 +32,7 @@ test('typing USD updates XBT and bits without reformatting the typed field', asy
   await usd.pressSequentially('100');
   await expect(page.getByLabel('XBT', { exact: true })).toHaveValue(xbt(100));
   await expect(page.getByLabel('XBT', { exact: true })).toHaveValue('0.11737268');
-  await expect(page.getByLabel('Bits')).toHaveValue('117,372.68');
+  await expect(page.getByLabel('Bits')).toHaveValue('11,737,268');
   await expect(usd).toHaveValue('100');
   await usd.blur();
   await expect(usd).toHaveValue('100.00');
@@ -41,12 +41,10 @@ test('typing USD updates XBT and bits without reformatting the typed field', asy
 test('typing bits and XBT converts the other fields', async ({ page }) => {
   await page.clock.setFixedTime(AT);
   await page.goto('/convert');
-  await page.getByLabel('Bits').fill('0.01'); // one sat
-  await expect(page.getByLabel('XBT', { exact: true })).toHaveValue('0.00000001');
   await page.getByLabel('Bits').fill('1');
-  await expect(page.getByLabel('XBT', { exact: true })).toHaveValue('0.000001');
+  await expect(page.getByLabel('XBT', { exact: true })).toHaveValue('0.00000001');
   await page.getByLabel('XBT', { exact: true }).fill('0.123456789');
-  await expect(page.getByLabel('Bits')).toHaveValue('123,456.79');
+  await expect(page.getByLabel('Bits')).toHaveValue('12,345,679');
 });
 
 test('typing SPM (whole SHA256-chain BTC) converts the other fields', async ({ page }) => {
@@ -55,8 +53,19 @@ test('typing SPM (whole SHA256-chain BTC) converts the other fields', async ({ p
   const spm = page.getByLabel('SPM (SHA256)');
   await spm.fill('1');
   await expect(page.getByLabel('USD')).toHaveValue('50,000.00');
-  await expect(page.getByLabel('XBT', { exact: true })).toHaveValue((50000 / P).toLocaleString('en-US', { maximumFractionDigits: 8 }));
+  await expect(page.getByLabel('XBT', { exact: true })).toHaveValue('58'); // whole XBT
+  await expect(page.getByLabel('Bits')).toHaveValue('5,868,634,176'); // the exact amount
   await expect(spm).toHaveValue('1');
+});
+
+test('an XBT amount typed with decimals stays as typed', async ({ page }) => {
+  await page.clock.setFixedTime(AT);
+  await page.goto('/convert');
+  const xbtIn = page.getByLabel('XBT', { exact: true });
+  await xbtIn.fill('2.75');
+  await xbtIn.blur();
+  await expect(xbtIn).toHaveValue('2.75');
+  await expect(page.getByLabel('Bits')).toHaveValue('275,000,000');
 });
 
 test('without a BTC price only the SPM field is off', async ({ page }) => {
@@ -67,7 +76,7 @@ test('without a BTC price only the SPM field is off', async ({ page }) => {
   await expect(page.getByLabel('SPM (SHA256)')).toBeDisabled();
   await expect(page.getByLabel('SPM (SHA256)')).toHaveValue('');
   await page.getByLabel('USD').fill('100');
-  await expect(page.getByLabel('Bits')).toHaveValue('117,372.68');
+  await expect(page.getByLabel('Bits')).toHaveValue('11,737,268');
 });
 
 test('a BTC price that stops updating is dropped after an hour, and the other fields carry on', async ({ page }) => {
@@ -128,11 +137,11 @@ test('refreshes the price every 30 s and recomputes from the last edited field',
   await page.clock.install({ time: AT });
   await page.goto('/convert');
   await page.getByLabel('USD').fill('100');
-  await expect(page.getByLabel('Bits')).toHaveValue('117,372.68');
+  await expect(page.getByLabel('Bits')).toHaveValue('11,737,268');
   price = 1000;
   await page.clock.runFor(31_000);
   await expect(page.getByLabel('XBT', { exact: true })).toHaveValue('0.1');
-  await expect(page.getByLabel('Bits')).toHaveValue('100,000');
+  await expect(page.getByLabel('Bits')).toHaveValue('10,000,000');
 });
 
 test('makes only same-origin requests', async ({ page }) => {
@@ -159,7 +168,7 @@ test('world currencies: 18 rows, most valuable unit first, with the rate source 
   await expect(euro.locator('th')).toHaveText('Euro EUR');
   const eur = P * fx.rates.EUR;
   await expect(euro.locator('td').first()).toHaveText(`€${eur.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-  await expect(euro.locator('td').nth(1)).toHaveText((Math.floor(1e8 / eur) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })); // 1 bit = 100 sats
+  await expect(euro.locator('td').nth(1)).toHaveText(Math.floor(1e8 / eur).toLocaleString('en-US')); // 100,000,000 bits per XBT
   await expect(euro.locator('.fiat-sym')).toHaveText('€'); // symbol drawn in the body font
   await expect(rows.nth(14).locator('th')).toHaveText('Japanese Yen JPY');
   await expect(rows.nth(14).locator('td').first()).toHaveText(`¥${Math.round(P * fx.rates.JPY).toLocaleString('en-US')}`);

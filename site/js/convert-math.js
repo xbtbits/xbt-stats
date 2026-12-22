@@ -1,7 +1,7 @@
 // Pure helpers for the converter: parsing what people type, converting between
-// XBT, bits (100 sats, BIP 176) and USD, and formatting the results. No DOM in here.
-const BITS_PER_XBT = 1e6;
-const MAX = { xbt: 21_000_000, bits: 2.1e13, spm: 21_000_000, usd: 1e13 };
+// XBT, bits (100,000,000 per XBT, the smallest unit) and USD, and formatting the results. No DOM in here.
+const BITS_PER_XBT = 1e8;
+const MAX = { xbt: 21_000_000, bits: 2.1e15, spm: 21_000_000, usd: 1e13 };
 
 const xbtFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 8 });
 const wholeFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
@@ -16,13 +16,18 @@ export function parseAmount(text) {
   return Number.isFinite(n) ? n : null;
 }
 
-export const xbtToBits = (x) => Math.round(x * 1e8) / 100; // to the whole sat
+export const xbtToBits = (x) => Math.round(x * BITS_PER_XBT);
 export const bitsToXbt = (b) => b / BITS_PER_XBT;
 export const xbtToUsd = (x, price) => x * price;
 export const usdToXbt = (u, price) => u / price;
 
 export const formatXbt = (x) => xbtFmt.format(x);
-export const formatBits = (b) => (Number.isInteger(b) ? wholeFmt : centsFmt).format(b); // 1,000,000 or 1,173.73
+// Converted amounts: whole XBT (the bits field has the exact amount), or decimals below 1 XBT.
+export const formatWholeXbt = (x) => {
+  const whole = Math.floor(xbtToBits(x) / BITS_PER_XBT);
+  return whole >= 1 ? wholeFmt.format(whole) : formatXbt(x);
+};
+export const formatBits = (b) => wholeFmt.format(b);
 export const formatUsd = (u) => centsFmt.format(u);
 
 // field is 'xbt' | 'bits' | 'spm' | 'usd'. Returns all the numbers, or { error } when the input is over its
@@ -54,9 +59,9 @@ export function formatFiat(amount, code) {
   return fiatParts(amount, code)?.map(([, v]) => v).join('') ?? '—';
 }
 
-// Bits (100 sats) one unit of a currency buys, to the whole sat, given the XBT price in USD and
+// Whole bits one unit of a currency buys, given the XBT price in USD and
 // USD -> currency rate.
 export function bitsPerUnit(priceUsd, rate) {
   if (!(priceUsd > 0) || !(rate > 0)) return null;
-  return Math.floor(1e8 / (priceUsd * rate)) / 100;
+  return Math.floor(BITS_PER_XBT / (priceUsd * rate));
 }

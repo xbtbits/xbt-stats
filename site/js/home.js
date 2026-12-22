@@ -14,8 +14,8 @@ const TEXT = {
   'price.volUsd24h': (s) => f.fmtUsdCompact(s.price?.volUsd24h),
   'price.marketCap': (s) => (s.price?.marketCapUsd != null ? `$${f.fmtInt(s.price.marketCapUsd)}` : '—'),
   'price.ath': (s) => f.fmtUsd(s.price?.ath?.usd),
-  // Bits one dollar buys (1 bit = 100 sats, BIP 176), floored to the sat: 117,372.68 sats shows as 1,173.72.
-  'price.bitsPerUsd': (s) => (s.price?.usd > 0 ? f.fmtNum(Math.floor(1e8 / s.price.usd) / 100) : '—'),
+  // Whole bits one dollar buys (100,000,000 bits per XBT).
+  'price.bitsPerUsd': (s) => (s.price?.usd > 0 ? f.fmtInt(Math.floor(1e8 / s.price.usd)) : '—'),
   'price.sources': (s) => {
     if (!s.price) return 'No price recorded yet';
     const withPrices = s.flags?.marketsDisagree;

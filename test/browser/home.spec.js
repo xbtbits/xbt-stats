@@ -136,7 +136,7 @@ test('the price panel shows the live price label, market cap, supply and six sta
   await expect(panel.locator('[data-k="price.ath"]')).toHaveText('$1,187.00');
   await expect(panel.locator('[data-k="price.ath"]')).toHaveAttribute('title', 'Highest hourly close since Sep 10, 2026 · set Sep 15, 2026');
   await expect(panel.locator('[data-k="price.marketCap"]')).toHaveText('$17,137,114,039');
-  await expect(panel.locator('[data-k="price.bitsPerUsd"]')).toHaveText('1,173.72'); // 117,372 sats
+  await expect(panel.locator('[data-k="price.bitsPerUsd"]')).toHaveText('117,372');
   await expect(panel.locator('#price-chart .plot')).toHaveCount(1);
   await expect(panel.locator('.source-line')).toContainText('USD via');
   // the price panel comes first, then the counter strip (decorative terminal labels may sit between)
