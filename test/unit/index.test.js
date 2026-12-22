@@ -68,11 +68,42 @@ test('history validates series and range', async () => {
 
 test('chain history is proxied and cached for an hour', async () => {
   const { get } = setup({
-    [`${PRIMARY}/v1/mining/hashrate/1m`]: { hashrates: [{ timestamp: 1789000000, avgHashrate: 4e16 }], difficulty: [] },
+    [`${PRIMARY}/v1/mining/hashrate/1m`]: { hashrates: [{ timestamp: 1791600000, avgHashrate: 4e16 }], difficulty: [] },
   });
   const res = await get('/api/history?series=hashrate&range=1m&junk=1');
   assert.equal(res.headers.get('cache-control'), 'public, max-age=3600');
-  assert.deepEqual(await res.json(), { series: 'hashrate', range: '1m', source: 'mempool.guide', points: [[1789000000, 4e16]] });
+  assert.deepEqual(await res.json(), { series: 'hashrate', range: '1m', source: 'mempool.guide', points: [[1791600000, 4e16]] });
+});
+
+test('chain history that is out of date is only cached for a minute', async () => {
+  const old = [{ timestamp: 1788700000, avgHeight: 971000, avgFees: 100 }];
+  const { get } = setup({ [`${BACKUP}/v1/mining/blocks/fees/1y`]: old }); // the main explorer fails
+  for (let i = 0; i < 2; i++) { // built, then from memory
+    const res = await get('/api/history?series=fees&range=1y');
+    assert.equal(res.headers.get('cache-control'), 'public, max-age=60');
+    assert.equal((await res.json()).source, 'mempool.kilombino.com');
+  }
+});
+
+test('a slow history build is kept alive and shared with the retry', async () => {
+  let release;
+  const calls = [];
+  const fetchFn = (url) => {
+    calls.push(url);
+    return new Promise((resolve) => { release = () => resolve(new Response(JSON.stringify([{ timestamp: 1791650000, avgHeight: 976000, avgFees: 100 }]))); });
+  };
+  const pending = [];
+  const worker = createWorker({ fetchFn, now: () => NOW });
+  const get = () => worker.fetch(new Request('https://xbt.test/api/history?series=fees&range=1y'), {}, { waitUntil: (p) => pending.push(p) });
+  const first = get();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(pending.length, 1);
+  const retry = get();
+  await new Promise((resolve) => setImmediate(resolve));
+  release();
+  await pending[0];
+  for (const res of [await first, await retry, await get()]) assert.deepEqual((await res.json()).points, [[1791650000, 100]]);
+  assert.equal(calls.length, 1);
 });
 
 test('unknown API path, wrong method, upstream failure', async () => {

@@ -157,3 +157,10 @@ test('YTD uses the year interval and keeps only points since Jan 1 UTC', async (
   const f = fakeFetch({ [`${P}/v1/mining/blocks/fees/1y`]: fees });
   assert.deepEqual((await chainHistory(f, 'fees', 'ytd', now)).points, [[now - 600, 2]]);
 });
+
+test('the long ranges wait longer for the main explorer only', async (t) => {
+  const waits = [];
+  t.mock.method(AbortSignal, 'timeout', (ms) => { waits.push(ms); return new AbortController().signal; });
+  for (const range of ['1m', 'ytd', '1y', '5y', '10y', 'all']) await chainHistory(fakeFetch({}), 'fees', range).catch(() => {});
+  assert.deepEqual(waits, [5000, 5000, ...Array(5).fill([16_000, 5000]).flat()]);
+});

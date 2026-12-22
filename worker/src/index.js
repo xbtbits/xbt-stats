@@ -1,5 +1,5 @@
 import { refreshSnapshot, storedSnapshot } from './snapshot.js';
-import { chainHistory, CHAIN_SERIES, CHAIN_RANGES } from './history.js';
+import { chainHistory, isStale, CHAIN_SERIES, CHAIN_RANGES } from './history.js';
 import {
   priceHistory, marketHistory, MARKET_RANGES, PRICE_RANGES, getHealth, recordQuotes, updatePriceSummary, rollup, recordHealth, refreshSeries24h, statsFromSeries,
 } from './store.js';
@@ -25,6 +25,7 @@ function json(body, { status = 200, maxAge = 0 } = {}) {
 // Seconds; ranges not listed (longer than 7 days) are cached for an hour.
 const PRICE_TTL = { '1h': 60, '1d': 120, '7d': 300 };
 const CHAIN_TTL = { '1d': 300, '7d': 900 };
+const STALE_TTL = 60; // old data from the explorers is asked for again soon, not kept for an hour
 
 export const isFifthMinute = (nowMs) => new Date(nowMs).getUTCMinutes() % 5 === 0;
 
@@ -62,10 +63,11 @@ export function createWorker({ fetchFn, now = () => Date.now() }) {
   const inflight = new Map(); // key -> promise, so concurrent misses share one build
   const blockMemo = new Map(); // last scanned block, so each block is downloaded once
 
+  // `maxAge` is in seconds, or a function of the built body.
   async function cachedJson(key, maxAge, build, ctx) {
     const t = now();
     const hit = memo.get(key);
-    if (hit && hit.expires > t) return json(hit.body, { maxAge });
+    if (hit && hit.expires > t) return json(hit.body, { maxAge: hit.maxAge });
     const cache = globalThis.caches?.default;
     const cacheKey = new Request(key);
     if (cache) {
@@ -74,14 +76,19 @@ export function createWorker({ fetchFn, now = () => Date.now() }) {
     }
     let pending = inflight.get(key);
     if (!pending) {
-      pending = build().finally(() => inflight.delete(key));
+      pending = (async () => {
+        const body = await build();
+        const built = { body, maxAge: typeof maxAge === 'function' ? maxAge(body) : maxAge };
+        memo.set(key, { expires: t + built.maxAge * 1000, ...built });
+        if (cache) ctx.waitUntil(cache.put(cacheKey, json(body, { maxAge: built.maxAge })));
+        return built;
+      })().finally(() => inflight.delete(key));
       inflight.set(key, pending);
+      // A slow build finishes and is cached even if the page gives up first, so its retry gets the answer.
+      ctx.waitUntil(pending.catch(() => {}));
     }
-    const body = await pending;
-    memo.set(key, { expires: t + maxAge * 1000, body });
-    const res = json(body, { maxAge });
-    if (cache) ctx.waitUntil(cache.put(cacheKey, res.clone()));
-    return res;
+    const built = await pending;
+    return json(built.body, { maxAge: built.maxAge });
   }
 
   return {
@@ -100,10 +107,11 @@ export function createWorker({ fetchFn, now = () => Date.now() }) {
           const series = url.searchParams.get('series');
           const range = url.searchParams.get('range');
           // v2: pools gained 24h/1w/1m ranges and DATUM fields; v3: price history repaired after the
-          // Neoxa freeze (2026-12-04). Bumping the version skips answers cached before.
+          // Neoxa freeze (2026-12-04); v4: long chain ranges that stopped in September
+          // (2026-12-22). Bumping the version skips answers cached before.
           // `markets=1` (price, 1H to 1M only) adds each market's own line: { venue, label, points }.
           const markets = url.searchParams.get('markets') === '1' && series === 'price' && MARKET_RANGES.includes(range);
-          const key = `${url.origin}/api/history?series=${series}&range=${range}&v=3${markets ? '&markets=1' : ''}`;
+          const key = `${url.origin}/api/history?series=${series}&range=${range}&v=4${markets ? '&markets=1' : ''}`;
           if (series === 'price' && PRICE_RANGES.includes(range)) {
             return await cachedJson(key, PRICE_TTL[range] ?? 3600, async () => {
               const nowSec = Math.floor(nowMs / 1000);
@@ -114,8 +122,10 @@ export function createWorker({ fetchFn, now = () => Date.now() }) {
             }, ctx);
           }
           if (CHAIN_SERIES.includes(series) && CHAIN_RANGES.includes(range)) {
-            return await cachedJson(key, CHAIN_TTL[range] ?? 3600,
-              async () => ({ series, range, ...(await chainHistory(fetchFn, series, range, Math.floor(nowMs / 1000))) }), ctx);
+            const nowSec = Math.floor(nowMs / 1000);
+            const ttl = CHAIN_TTL[range] ?? 3600;
+            return await cachedJson(key, (body) => (isStale(series, body.points, nowSec) ? STALE_TTL : ttl),
+              async () => ({ series, range, ...(await chainHistory(fetchFn, series, range, nowSec)) }), ctx);
           }
           return json({ error: 'bad series or range' }, { status: 400 });
         }
