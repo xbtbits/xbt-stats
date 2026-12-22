@@ -6,6 +6,18 @@
   <link rel="stylesheet" href="/css/site.css">
   <style>
     html, body { width: 400px; height: 210px; margin: 0; overflow: hidden; }
+    /* The site's block grid with a fainter glow: the picture is so small that the full glow
+       sits right behind the logo and dulls its gold. This matches the header on the site. */
+    body {
+      background-image:
+        linear-gradient(90deg, #050505 1px, transparent 1px),
+        linear-gradient(#050505 1px, transparent 1px),
+        radial-gradient(420px 230px at 50% -8%, rgba(234, 180, 72, 0.16), rgba(234, 180, 72, 0.05) 60%, transparent),
+        linear-gradient(rgba(234, 180, 72, 0.045), rgba(234, 180, 72, 0.045));
+      background-size: 6px 6px, 6px 6px, auto, auto;
+      background-repeat: repeat, repeat, no-repeat, repeat;
+    }
+    .og .wordmark { margin-left: -4px; } /* the logo's canvas has 4px of room for its glow */
     .og { box-sizing: border-box; height: 210px; padding: 30px 26px 22px; display: flex; flex-direction: column; justify-content: space-between; }
     .og .top { width: 360px; }
     .og h1 { margin: 16px 0 0; font-family: var(--cyber); font-weight: 400; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); line-height: 1.5; }

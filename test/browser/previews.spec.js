@@ -15,7 +15,7 @@ for (const [path, canonical] of Object.entries(PAGES)) {
     expect(await meta(page, 'meta[property="og:site_name"]')).toBe('XBT Stats');
     expect(await meta(page, 'meta[property="og:title"]')).toBe(servedTitle);
     expect(await meta(page, 'meta[property="og:description"]')).toBe(await meta(page, 'meta[name="description"]'));
-    expect(await meta(page, 'meta[property="og:image"]')).toBe('https://xbtstats.com/og.png');
+    expect(await meta(page, 'meta[property="og:image"]')).toBe('https://xbtstats.com/og.png?v=2');
     expect(await meta(page, 'meta[property="og:image:width"]')).toBe('1200');
     expect(await meta(page, 'meta[property="og:image:height"]')).toBe('630');
     expect(await meta(page, 'meta[property="og:image:alt"]')).toBeTruthy();
