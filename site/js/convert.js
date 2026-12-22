@@ -1,11 +1,12 @@
-import { getSnapshot, getFx, getHistory } from './api.js';
+import { getSnapshot, getFx, getBtc, getHistory } from './api.js';
 import { dailyCloses, movingAverage } from './ma.js';
 import * as f from './format.js';
 import * as m from './convert-math.js';
 import { el, notice, setText } from './dom.js';
 
-const FIELDS = ['xbt', 'sats', 'usd'];
-const FORMAT = { xbt: m.formatXbt, sats: m.formatSats, usd: m.formatUsd };
+const FIELDS = ['xbt', 'bits', 'spm', 'usd'];
+const FORMAT = { xbt: m.formatXbt, bits: m.formatBits, spm: m.formatXbt, usd: m.formatUsd };
+const BTC_MAX_AGE = 3_600_000; // ms; an older BTC price is not used
 const inputs = Object.fromEntries(FIELDS.map((k) => [k, document.getElementById(`in-${k}`)]));
 const msg = document.getElementById('convert-msg');
 const rate = document.getElementById('convert-rate');
@@ -13,6 +14,7 @@ const rate = document.getElementById('convert-rate');
 let snapshot = null;
 let fx = null; // { currencies, rates, source, updatedAt } from /api/fx
 let fxFailed = false;
+let btc = null; // { usd, source, updatedAt } from /api/btc, for the SPM (SHA256) field
 let averages = null; // { 50: number|null, 200: number|null } from the daily closes
 let closeDays = 0; // how many daily closes the price history has
 let offline = false;
@@ -25,7 +27,7 @@ function setMessage(text) {
   if (msg.textContent !== text) msg.textContent = text;
 }
 
-// Recompute the other two fields from the last edited one.
+// Recompute the other fields from the last edited one.
 function recompute({ reformatSource }) {
   const p = price();
   if (p == null) return;
@@ -37,14 +39,14 @@ function recompute({ reformatSource }) {
     setMessage(last.text.trim() === '' ? '' : 'Enter a number, like 1,250.50.');
     return;
   }
-  const r = m.convertFrom(src, value, p);
+  const r = m.convertFrom(src, value, p, btc?.usd);
   if (r.error) {
     for (const k of others) inputs[k].value = '';
     setMessage(r.error);
     return;
   }
   setMessage('');
-  for (const k of others) inputs[k].value = FORMAT[k](r[k]);
+  for (const k of others) inputs[k].value = r[k] == null ? '' : FORMAT[k](r[k]);
   if (reformatSource) inputs[src].value = FORMAT[src](value);
 }
 
@@ -52,10 +54,11 @@ function renderRate(now) {
   const p = price();
   if (p == null) { rate.textContent = snapshot || offline ? '—' : 'Loading the live price…'; return; } // calm note until the first answer
   const ago = f.fmtAgo(now - snapshot.price.updatedAt);
-  rate.textContent = `1 XBT = ${f.fmtUsd(p)} · 1 USD = ${f.fmtInt(Math.floor(1e8 / p))} sats · price updated ${ago}`;
+  rate.textContent = `1 XBT = ${f.fmtUsd(p)} · 1 USD = ${f.fmtNum(Math.floor(1e8 / p) / 100)} bits · price updated ${ago}`;
 }
 
-// XBT in world currencies: 1 XBT in each, and whole sats per unit.
+// XBT in world currencies: 1 XBT in each, and bits per unit. The currency whose unit is
+// worth the most US dollars comes first (rates are units per dollar, so the lowest rate).
 function renderWorld() {
   const body = document.getElementById('world-body');
   const source = document.getElementById('world-source');
@@ -72,19 +75,20 @@ function renderWorld() {
     return;
   }
   const p = price();
-  body.replaceChildren(...fx.currencies.map(({ code, name }) => {
+  const byValue = [...fx.currencies].sort((a, b) => fx.rates[a.code] - fx.rates[b.code]);
+  body.replaceChildren(...byValue.map(({ code, name }) => {
     const rate = fx.rates[code];
     const row = el('tr');
     const head = el('th');
     head.scope = 'row';
     head.append(el('span', 'world-name', name), ' ', el('span', 'world-code', code));
-    const sats = m.satsPerUnit(p, rate);
+    const bits = m.bitsPerUnit(p, rate);
     // Michroma's € looks like a zero, so currency symbols use the body font.
     const value = el('td', 'num');
     const parts = p == null ? null : m.fiatParts(p * rate, code);
     if (!parts) value.textContent = '—';
     else value.append(...parts.map(([kind, text]) => (kind === 'symbol' ? el('span', 'fiat-sym', text) : text)));
-    row.append(head, value, el('td', 'num', sats == null ? '—' : f.fmtInt(sats)));
+    row.append(head, value, el('td', 'num', bits == null ? '—' : f.fmtNum(bits)));
     return row;
   }));
   const link = el('a', null, fx.source.name);
@@ -170,6 +174,18 @@ async function loadAverages() {
   renderAverages();
 }
 
+async function loadBtc() {
+  try {
+    btc = await getBtc();
+  } catch {
+    if (btc && Date.now() - btc.updatedAt > BTC_MAX_AGE) {
+      btc = null;
+      if (last.field === 'spm') last = { field: 'usd', text: inputs.usd.value }; // carry on from the dollars
+    }
+  }
+  if (snapshot) render();
+}
+
 async function loadFx() {
   try {
     fx = await getFx();
@@ -185,7 +201,7 @@ function render() {
   renderMarkets();
   renderAverages();
   const p = price();
-  for (const k of FIELDS) inputs[k].disabled = p == null;
+  for (const k of FIELDS) inputs[k].disabled = p == null || (k === 'spm' && !btc);
   if (p == null) {
     setMessage(snapshot || offline ? 'Waiting for the first price.' : ''); // silent until the first answer
     renderRate(Date.now());
@@ -226,10 +242,11 @@ for (const k of FIELDS) {
 renderMarkets(); // loading rows until the first snapshot
 renderWorld();
 refresh();
+loadBtc();
 loadFx();
 loadAverages();
-setInterval(() => { if (!document.hidden) refresh(); }, 30_000);
+setInterval(() => { if (!document.hidden) { refresh(); loadBtc(); } }, 30_000);
 setInterval(() => { if (!document.hidden) loadFx(); }, 60 * 60_000); // rates change daily
 setInterval(() => { if (!document.hidden) loadAverages(); }, 15 * 60_000);
 setInterval(() => { if (snapshot) renderRate(Date.now()); }, 1_000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); loadBtc(); } });

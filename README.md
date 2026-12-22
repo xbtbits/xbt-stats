@@ -12,6 +12,7 @@ Free, ad-free and tracker-free. No cookies, no analytics, no accounts.
 - **Price:** the NonKYC XBT/USDT and AnonKyc XBT/USDC markets (USDT and USDC counted as $1), averaged by 24-hour volume. If they differ by more than 10%, the market closest to the block explorer's published USD price is used alone (the busier market when there is no recent explorer price). A market with under 1% of the combined volume can't trigger this; it is left out of the price while it is more than 10% off. A market with no trades in 24 hours is left out. No BTC-quoted pairs.
 - **Rank:** XBT's place by market cap on TrueCap (CoinGecko's list with XBT added at its full mined supply). Hidden when there is no recent answer.
 - **Node counts:** the [B2B Node Census](https://github.com/LionThunderFingers/Bitcoin-Node-census). The site shows counts only, never node addresses.
+- **SPM (SHA256) in the converter:** whole BTC at the live BTC price from Coinbase, with Kraken as backup. Never used for XBT's own price.
 - **World currencies:** daily exchange rates from [ExchangeRate-API](https://www.exchangerate-api.com), with the public-domain [Currency API](https://github.com/fawazahmed0/exchange-api) as backup.
 
 Every number shows how old it is. If a source stops answering, the site keeps the last good data and labels it.
@@ -51,6 +52,7 @@ The site's own JSON endpoints are public and read-only:
 - `GET /api/nodes`: node counts from the census.
 - `GET /api/block`: data found in the newest block (OP_RETURN and inscriptions).
 - `GET /api/fx`: USD exchange rates for the world-currencies card.
+- `GET /api/btc`: BTC price in USD for the converter's SPM (SHA256) field.
 - `GET /api/health`: data freshness.
 
 Please cache on your side and keep requests modest.

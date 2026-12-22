@@ -6,6 +6,8 @@ export const ALLOWED_ORIGINS = new Set([
   'https://neoxa.exchange',
   'https://truecap.net', // market cap rank only
   'https://lionthunderfingers.github.io', // B2B Node Census (node counts)
+  'https://api.coinbase.com', // BTC price (one converter field)
+  'https://api.kraken.com', // BTC price, backup
   'https://open.er-api.com', // exchange rates (world currencies card)
   'https://latest.currency-api.pages.dev', // exchange rates, backup
 ]);

@@ -8,6 +8,7 @@ import { fetchRank } from './rank.js';
 import { backfillOnce } from './backfill.js';
 import { fetchNodes } from './nodes.js';
 import { fetchFx } from './fx.js';
+import { fetchBtc } from './btc.js';
 import { fetchLatestBlock } from './block.js';
 
 const API_HEADERS = {
@@ -138,6 +139,10 @@ export function createWorker({ fetchFn, now = () => Date.now() }) {
         if (url.pathname === '/api/fx') {
           // Daily exchange rates for the world-currencies card; fetched on demand, cached an hour.
           return await cachedJson(`${url.origin}/api/fx`, 3600, () => fetchFx(fetchFn, Math.floor(nowMs / 1000)), ctx);
+        }
+        if (url.pathname === '/api/btc') {
+          // For the converter's SPM (SHA256) field; fetched on demand only (not in the cron).
+          return await cachedJson(`${url.origin}/api/btc`, 60, () => fetchBtc(fetchFn, nowMs), ctx);
         }
         if (url.pathname === '/api/block') {
           // The newest block scanned for data; fetched on demand only (not in the cron).

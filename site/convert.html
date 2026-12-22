@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Converter · XBT Stats</title>
-  <meta name="description" content="Convert between XBT, sats and US dollars at the live XBT price.">
+  <meta name="description" content="Convert between XBT, bits and US dollars at the live XBT price.">
   <link rel="canonical" href="https://xbtstats.com/convert">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="XBT Stats">
   <meta property="og:title" content="Converter · XBT Stats">
-  <meta property="og:description" content="Convert between XBT, sats and US dollars at the live XBT price.">
+  <meta property="og:description" content="Convert between XBT, bits and US dollars at the live XBT price.">
   <meta property="og:url" content="https://xbtstats.com/convert">
   <meta property="og:image" content="https://xbtstats.com/og.png?v=2">
   <meta property="og:image:width" content="1200">
@@ -49,7 +49,7 @@
     <div class="notice" id="notice-offline" hidden role="status"><span class="notice-text"></span></div>
 
     <h1>Converter</h1>
-    <p class="muted">Switch between XBT, sats and US dollars, and see XBT in world currencies.</p>
+    <p class="muted">Switch between XBT, bits (100 sats each) and US dollars, and see XBT in world currencies.</p>
 
     <div class="convert-grid">
     <div class="convert-side">
@@ -61,8 +61,12 @@
             <input id="in-xbt" class="convert-input num" data-field="xbt" type="text" inputmode="decimal" autocomplete="off" disabled>
           </div>
           <div class="convert-field">
-            <label for="in-sats">Sats</label>
-            <input id="in-sats" class="convert-input num" data-field="sats" type="text" inputmode="decimal" autocomplete="off" disabled>
+            <label for="in-bits">Bits</label>
+            <input id="in-bits" class="convert-input num" data-field="bits" type="text" inputmode="decimal" autocomplete="off" disabled>
+          </div>
+          <div class="convert-field">
+            <label for="in-spm">SPM (SHA256)</label>
+            <input id="in-spm" class="convert-input num" data-field="spm" type="text" inputmode="decimal" autocomplete="off" disabled>
           </div>
           <div class="convert-field">
             <label for="in-usd">USD</label>
@@ -99,7 +103,7 @@
     <section class="card world-card" aria-labelledby="h-world">
       <h2 id="h-world">XBT in world currencies</h2>
       <table class="world-table">
-        <thead><tr><th scope="col">Currency</th><th scope="col" class="num">1 XBT</th><th scope="col" class="num">Sats per unit</th></tr></thead>
+        <thead><tr><th scope="col">Currency</th><th scope="col" class="num">1 XBT</th><th scope="col" class="num">Bits per unit</th></tr></thead>
         <tbody id="world-body">
           <tr><th scope="row">—</th><td class="num">—</td><td class="num">—</td></tr>
           <tr><th scope="row">—</th><td class="num">—</td><td class="num">—</td></tr>
@@ -125,7 +129,7 @@
     </section>
     </div>
 
-    <p class="credit">Converted at the live USD price (USDT/USDC markets counted as $1); other currencies use today’s exchange rates.</p>
+    <p class="credit">Converted at the live USD price (USDT/USDC markets counted as $1); SPM (SHA256) uses the live BTC price from Coinbase or Kraken; other currencies use today’s exchange rates.</p>
   </main>
 
   <footer class="footer wrap">

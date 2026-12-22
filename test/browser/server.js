@@ -22,6 +22,7 @@ createServer(async (req, res) => {
     if (url.pathname === '/api/snapshot') return send(res, 200, TYPES['.json'], await readFile(join(fixtures, 'snapshot.json')));
     if (url.pathname === '/api/nodes') return send(res, 200, TYPES['.json'], await readFile(join(fixtures, 'nodes.json')));
     if (url.pathname === '/api/block') return send(res, 200, TYPES['.json'], await readFile(join(fixtures, 'block.json')));
+    if (url.pathname === '/api/btc') return send(res, 200, TYPES['.json'], await readFile(join(fixtures, 'btc.json')));
     if (url.pathname === '/api/fx') return send(res, 200, TYPES['.json'], await readFile(join(fixtures, 'fx.json')));
     if (url.pathname === '/api/history') {
       const series = url.searchParams.get('series') ?? '';

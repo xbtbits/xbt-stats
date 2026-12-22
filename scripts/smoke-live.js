@@ -1,5 +1,6 @@
 import { fetchChain, crossCheckTip, buildChainSections } from '../worker/src/explorer.js';
 import { fetchQuotes, aggregate } from '../worker/src/price.js';
+import { fetchBtc } from '../worker/src/btc.js';
 import { fetchRank } from '../worker/src/rank.js';
 import { fmtHashrate, fmtXbt } from '../site/js/format.js';
 
@@ -25,3 +26,5 @@ if (!agg) {
 console.log(`headline $${agg.price.toFixed(2)}${agg.marketsDisagree ? ' (markets disagree)' : ''}`);
 const rank = await fetchRank(fetchFn, Math.floor(Date.now() / 1000));
 console.log(rank ? `market cap rank #${rank.place}` : 'market cap rank: FAILED (the site leaves it out)');
+const btc = await fetchBtc(fetchFn, Date.now()).catch(() => null);
+console.log(btc ? `BTC $${btc.usd} (${btc.source})` : 'BTC price: FAILED (the converter turns its SPM field off)');

@@ -5,25 +5,26 @@ const snap = JSON.parse(readFileSync(new URL('../fixtures/snapshot.json', import
 const P = snap.price.usd; // 851.9869956632151
 const AT = snap.price.updatedAt + 2 * 60_000;
 const xbt = (u) => (u / P).toFixed(8).replace(/0+$/, '');
-const sats = (u) => Math.round((u / P) * 1e8).toLocaleString('en-US');
 
 test('defaults to 1 XBT and shows the rate line', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.clock.setFixedTime(AT);
   await page.goto('/convert');
+  await expect(page.locator('.convert-field label')).toHaveText(['XBT', 'Bits', 'SPM (SHA256)', 'USD']);
   await expect(page.getByLabel('XBT', { exact: true })).toHaveValue('1');
-  await expect(page.getByLabel('Sats')).toHaveValue('100,000,000');
+  await expect(page.getByLabel('Bits')).toHaveValue('1,000,000');
   await expect(page.getByLabel('USD')).toHaveValue('851.99');
-  await expect(page.locator('#convert-rate')).toHaveText('1 XBT = $851.99 · 1 USD = 117,372 sats · price updated 2 min ago');
-  await expect(page.locator('.credit')).toHaveText('Converted at the live USD price (USDT/USDC markets counted as $1); other currencies use today’s exchange rates.');
+  await expect(page.getByLabel('SPM (SHA256)')).toHaveValue('0.01703974'); // at the fixture's $50,000
+  await expect(page.locator('#convert-rate')).toHaveText('1 XBT = $851.99 · 1 USD = 1,173.72 bits · price updated 2 min ago');
+  await expect(page.locator('.credit')).toHaveText('Converted at the live USD price (USDT/USDC markets counted as $1); SPM (SHA256) uses the live BTC price from Coinbase or Kraken; other currencies use today’s exchange rates.');
   await expect(page.locator('footer')).toContainText('Not financial advice.'); // said once, in the footer
   await expect(page.locator('nav.nav a[aria-current="page"]')).toHaveText('Converter');
   await expect(page.locator('.convert-card button')).toHaveCount(0); // no quick-amount buttons
   expect(errors).toEqual([]);
 });
 
-test('typing USD updates XBT and sats without reformatting the typed field', async ({ page }) => {
+test('typing USD updates XBT and bits without reformatting the typed field', async ({ page }) => {
   await page.clock.setFixedTime(AT);
   await page.goto('/convert');
   const usd = page.getByLabel('USD');
@@ -31,19 +32,58 @@ test('typing USD updates XBT and sats without reformatting the typed field', asy
   await usd.pressSequentially('100');
   await expect(page.getByLabel('XBT', { exact: true })).toHaveValue(xbt(100));
   await expect(page.getByLabel('XBT', { exact: true })).toHaveValue('0.11737268');
-  await expect(page.getByLabel('Sats')).toHaveValue('11,737,268');
+  await expect(page.getByLabel('Bits')).toHaveValue('117,372.68');
   await expect(usd).toHaveValue('100');
   await usd.blur();
   await expect(usd).toHaveValue('100.00');
 });
 
-test('typing sats and XBT converts the other fields', async ({ page }) => {
+test('typing bits and XBT converts the other fields', async ({ page }) => {
   await page.clock.setFixedTime(AT);
   await page.goto('/convert');
-  await page.getByLabel('Sats').fill('1');
+  await page.getByLabel('Bits').fill('0.01'); // one sat
   await expect(page.getByLabel('XBT', { exact: true })).toHaveValue('0.00000001');
+  await page.getByLabel('Bits').fill('1');
+  await expect(page.getByLabel('XBT', { exact: true })).toHaveValue('0.000001');
   await page.getByLabel('XBT', { exact: true }).fill('0.123456789');
-  await expect(page.getByLabel('Sats')).toHaveValue('12,345,679');
+  await expect(page.getByLabel('Bits')).toHaveValue('123,456.79');
+});
+
+test('typing SPM (whole SHA256-chain BTC) converts the other fields', async ({ page }) => {
+  await page.clock.setFixedTime(AT);
+  await page.goto('/convert');
+  const spm = page.getByLabel('SPM (SHA256)');
+  await spm.fill('1');
+  await expect(page.getByLabel('USD')).toHaveValue('50,000.00');
+  await expect(page.getByLabel('XBT', { exact: true })).toHaveValue((50000 / P).toLocaleString('en-US', { maximumFractionDigits: 8 }));
+  await expect(spm).toHaveValue('1');
+});
+
+test('without a BTC price only the SPM field is off', async ({ page }) => {
+  await page.route('**/api/btc', (r) => r.fulfill({ status: 503, json: { error: 'x' } }));
+  await page.clock.setFixedTime(AT);
+  await page.goto('/convert');
+  await expect(page.getByLabel('USD')).toHaveValue('851.99');
+  await expect(page.getByLabel('SPM (SHA256)')).toBeDisabled();
+  await expect(page.getByLabel('SPM (SHA256)')).toHaveValue('');
+  await page.getByLabel('USD').fill('100');
+  await expect(page.getByLabel('Bits')).toHaveValue('117,372.68');
+});
+
+test('a BTC price that stops updating is dropped after an hour, and the other fields carry on', async ({ page }) => {
+  let up = true;
+  await page.route('**/api/btc', (r) => (up ? r.fulfill({ json: { usd: 50000, source: 'Coinbase', updatedAt: AT } }) : r.fulfill({ status: 503, json: { error: 'x' } })));
+  await page.clock.install({ time: AT });
+  await page.goto('/convert');
+  const spm = page.getByLabel('SPM (SHA256)');
+  await spm.fill('1');
+  await expect(page.getByLabel('USD')).toHaveValue('50,000.00');
+  up = false;
+  await page.clock.fastForward(61 * 60_000);
+  await page.clock.runFor(35_000);
+  await expect(spm).toBeDisabled();
+  await expect(spm).toHaveValue('');
+  await expect(page.getByLabel('USD')).toHaveValue('50,000.00');
 });
 
 test('invalid text shows no conversion and too-large shows a message', async ({ page }) => {
@@ -51,13 +91,13 @@ test('invalid text shows no conversion and too-large shows a message', async ({ 
   await page.goto('/convert');
   await page.getByLabel('USD').fill('12abc');
   await expect(page.getByLabel('XBT', { exact: true })).toHaveValue('');
-  await expect(page.getByLabel('Sats')).toHaveValue('');
+  await expect(page.getByLabel('Bits')).toHaveValue('');
   await expect(page.locator('#convert-msg')).toContainText('Enter a number');
   await page.getByLabel('USD').fill('-5');
-  await expect(page.getByLabel('Sats')).toHaveValue('');
+  await expect(page.getByLabel('Bits')).toHaveValue('');
   await page.getByLabel('XBT', { exact: true }).fill('21000001');
   await expect(page.locator('#convert-msg')).toHaveText('Too large');
-  await expect(page.getByLabel('Sats')).toHaveValue('');
+  await expect(page.getByLabel('Bits')).toHaveValue('');
   await expect(page.getByLabel('USD')).toHaveValue('');
   await page.getByLabel('XBT', { exact: true }).fill('');
   await expect(page.locator('#convert-msg')).toHaveText('');
@@ -75,7 +115,7 @@ test('offline notice when the server is unreachable, inputs stay disabled', asyn
   await page.route('**/api/snapshot', (r) => r.fulfill({ status: 503, json: { error: 'x' } }));
   await page.goto('/convert');
   await expect(page.locator('#notice-offline')).toBeVisible();
-  await expect(page.getByLabel('Sats')).toBeDisabled();
+  await expect(page.getByLabel('Bits')).toBeDisabled();
 });
 
 test('refreshes the price every 30 s and recomputes from the last edited field', async ({ page }) => {
@@ -88,11 +128,11 @@ test('refreshes the price every 30 s and recomputes from the last edited field',
   await page.clock.install({ time: AT });
   await page.goto('/convert');
   await page.getByLabel('USD').fill('100');
-  await expect(page.getByLabel('Sats')).toHaveValue('11,737,268');
+  await expect(page.getByLabel('Bits')).toHaveValue('117,372.68');
   price = 1000;
   await page.clock.runFor(31_000);
   await expect(page.getByLabel('XBT', { exact: true })).toHaveValue('0.1');
-  await expect(page.getByLabel('Sats')).toHaveValue('10,000,000');
+  await expect(page.getByLabel('Bits')).toHaveValue('100,000');
 });
 
 test('makes only same-origin requests', async ({ page }) => {
@@ -105,19 +145,24 @@ test('makes only same-origin requests', async ({ page }) => {
 
 const fx = JSON.parse(readFileSync(new URL('../fixtures/fx.json', import.meta.url), 'utf8'));
 
-test('world currencies: 18 rows of 1 XBT and sats per unit, with the rate source credited', async ({ page }) => {
+test('world currencies: 18 rows, most valuable unit first, with the rate source credited', async ({ page }) => {
   await page.clock.setFixedTime(AT);
   await page.goto('/convert');
   const rows = page.locator('#world-body tr');
   await expect(rows).toHaveCount(18);
-  await expect(rows.first().locator('th')).toHaveText('Euro EUR');
+  await expect(page.locator('.world-table thead th')).toHaveText(['Currency', '1 XBT', 'Bits per unit']);
+  // Highest US dollar value per unit first: bits per unit only ever goes down the list.
+  await expect(rows.locator('.world-code')).toHaveText(['GBP', 'CHF', 'EUR', 'SGD', 'CAD', 'AUD', 'AED', 'BRL', 'CNY', 'HKD', 'ZAR', 'MXN', 'TRY', 'INR', 'JPY', 'NGN', 'KRW', 'ARS']);
+  const bits = (await rows.locator('td:last-child').allTextContents()).map((t) => Number(t.replaceAll(',', '')));
+  expect(bits).toEqual([...bits].sort((a, b) => b - a));
+  const euro = rows.nth(2);
+  await expect(euro.locator('th')).toHaveText('Euro EUR');
   const eur = P * fx.rates.EUR;
-  await expect(rows.first().locator('td').first()).toHaveText(`€${eur.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-  await expect(rows.first().locator('td').nth(1)).toHaveText(Math.floor(1e8 / eur).toLocaleString('en-US'));
-  await expect(rows.first().locator('.fiat-sym')).toHaveText('€'); // symbol drawn in the body font
-  await expect(rows.nth(2).locator('th')).toHaveText('Japanese Yen JPY');
-  await expect(rows.nth(2).locator('td').first()).toHaveText(`¥${Math.round(P * fx.rates.JPY).toLocaleString('en-US')}`);
-  await expect(rows.last().locator('th')).toHaveText('UAE Dirham AED');
+  await expect(euro.locator('td').first()).toHaveText(`€${eur.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+  await expect(euro.locator('td').nth(1)).toHaveText((Math.floor(1e8 / eur) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })); // 1 bit = 100 sats
+  await expect(euro.locator('.fiat-sym')).toHaveText('€'); // symbol drawn in the body font
+  await expect(rows.nth(14).locator('th')).toHaveText('Japanese Yen JPY');
+  await expect(rows.nth(14).locator('td').first()).toHaveText(`¥${Math.round(P * fx.rates.JPY).toLocaleString('en-US')}`);
   await expect(page.locator('#world-source')).toContainText('Rates by ExchangeRate-API');
   await expect(page.locator('#world-source a')).toHaveAttribute('href', 'https://www.exchangerate-api.com');
 });

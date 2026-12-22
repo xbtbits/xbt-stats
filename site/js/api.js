@@ -27,6 +27,7 @@ async function getJson(path) {
 export const getSnapshot = () => getJson('/api/snapshot');
 export const getNodes = () => getJson('/api/nodes');
 export const getFx = () => getJson('/api/fx');
+export const getBtc = () => getJson('/api/btc');
 export const getBlock = () => getJson('/api/block');
 // `markets`: also each market's own price line (price, 1H to 1M).
 export const getHistory = (series, range, { markets = false } = {}) =>
