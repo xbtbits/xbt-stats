@@ -58,14 +58,26 @@ test('the explorers\' price can confirm the busier market', () => {
   assert.equal(agg.price, 220);
 });
 
-test('a market with under 1% of the volume cannot trip "markets disagree", but stays in the average', () => {
-  // 2026-12-22: AnonKyc had 0.2% of the volume and was often more than 10% away.
-  const tiny = other({ venue: 'test:tiny', label: 'Tiny', price: 293, volUsd: 1400, changePct: null });
-  const agg = aggregate([busy(), tiny], { usd: 290, ts: 0, source: 'mempool.guide' });
+// 2026-12-22: AnonKyc had 0.2% of the volume and was often more than 10% away.
+const tiny = (price) => other({ venue: 'test:tiny', label: 'Tiny', price, volUsd: 1400, changePct: 50 });
+
+test('a market with under 1% of the volume counts in the average while it is within 10%', () => {
+  const agg = aggregate([busy(), tiny(230)]);
   assert.equal(agg.marketsDisagree, false);
-  assert.deepEqual([agg.pickedBy, agg.picked], [null, null]);
-  close(agg.price, (220 * 700000 + 293 * 1400) / 701400);
+  close(agg.price, (220 * 700000 + 230 * 1400) / 701400);
   assert.deepEqual(agg.venues.map((v) => v.label), ['Busy', 'Tiny']);
+});
+
+test('a market with under 1% of the volume and more than 10% away cannot move the price or trip "markets disagree"', () => {
+  for (const price of [293, 22000, 0.01]) {
+    const agg = aggregate([tiny(price), busy()], { usd: price, ts: 0, source: 'mempool.guide' });
+    assert.deepEqual([agg.marketsDisagree, agg.pickedBy, agg.picked], [false, null, null]);
+    assert.equal(agg.price, 220);
+    close(agg.changePct, busy().changePct);
+    assert.deepEqual([agg.high, agg.low], [busy().high, busy().low]);
+    assert.deepEqual(agg.venues.map((v) => v.label), ['Busy']);
+    assert.equal(agg.volUsd, 701400); // its trades are still real volume
+  }
 });
 
 test('exactly 1% of the volume is enough to disagree', () => {
@@ -75,8 +87,7 @@ test('exactly 1% of the volume is enough to disagree', () => {
 });
 
 test('when bigger markets disagree, a market with under 1% of the volume cannot be picked', () => {
-  const tiny = other({ venue: 'test:tiny', label: 'Tiny', price: 290, volUsd: 1400 });
-  const agg = aggregate([busy(), other({ label: 'Second', price: 260, volUsd: 300000 }), tiny], { usd: 290, ts: 0, source: 'x' });
+  const agg = aggregate([busy(), other({ label: 'Second', price: 260, volUsd: 300000 }), tiny(290)], { usd: 290, ts: 0, source: 'x' });
   assert.equal(agg.marketsDisagree, true);
   assert.equal(agg.picked, 'Second');
 });

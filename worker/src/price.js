@@ -96,9 +96,20 @@ export async function fetchReference(fetchFn, explorers = EXPLORERS) {
 
 export const freshReference = (ref, nowSec) => (ref && nowSec - ref.ts <= REFERENCE_MAX_AGE ? ref : null);
 
-// A market with less than this share of the 24h volume still counts in the average, but
-// can't trip "markets disagree" or be picked to set the price: a few trades aren't a second opinion.
+// A market with less than this share of the 24h volume can't trip "markets disagree" or be
+// picked to set the price: a few trades aren't a second opinion. It counts in the average
+// only while it is within MAX_SPREAD of the bigger markets, so one odd trade can't move the price.
 export const MIN_DISAGREE_SHARE = 0.01;
+export const MAX_SPREAD = 0.10;
+
+const spread = (a, b) => Math.abs(a - b) / Math.min(a, b);
+
+// Volume-weighted mean of one field.
+function weightedMean(quotes, pick) {
+  if (quotes.length === 1) return pick(quotes[0]);
+  const weight = (q) => Math.max(q.volUsd, 1);
+  return quotes.reduce((sum, q) => sum + pick(q) * weight(q), 0) / quotes.reduce((sum, q) => sum + weight(q), 0);
+}
 
 export function aggregate(quotes, reference = null) {
   const ok = quotes.filter((q) => q && q.ok && q.inPrice !== false);
@@ -109,26 +120,21 @@ export function aggregate(quotes, reference = null) {
   const min = Math.min(...prices);
   const max = Math.max(...prices);
   const top = ok.reduce((a, b) => (b.volUsd > a.volUsd ? b : a));
-  const marketsDisagree = (max - min) / min > 0.10;
+  const marketsDisagree = spread(min, max) > MAX_SPREAD;
   // When markets disagree, one market sets the price: the one closest to the explorers'
   // reference price, or without a reference the busiest one.
   const pickedBy = !marketsDisagree ? null : reference ? 'reference' : 'volume';
   const lead = pickedBy === 'reference'
     ? sizable.reduce((a, b) => (Math.abs(b.price - reference.usd) < Math.abs(a.price - reference.usd) ? b : a))
     : top;
-  const weights = ok.map((q) => Math.max(q.volUsd, 1));
-  const totalWeight = weights.reduce((a, b) => a + b, 0);
-  const weighted = (pick) => (ok.length === 1
-    ? pick(ok[0])
-    : ok.reduce((sum, q, i) => sum + pick(q) * weights[i], 0) / totalWeight);
+  const base = marketsDisagree ? lead.price : weightedMean(sizable, (q) => q.price);
+  const counted = ok.filter((q) => sizable.includes(q) || spread(q.price, base) <= MAX_SPREAD);
   // 24h change: only markets that publish one (AnonKyc doesn't), weighted the same way.
-  const withChange = ok.map((q, i) => [q, weights[i]]).filter(([q]) => Number.isFinite(q.changePct));
-  const changeWeight = withChange.reduce((a, [, w]) => a + w, 0);
-  const weightedChange = withChange.length === 0 ? null
-    : withChange.reduce((sum, [q, w]) => sum + q.changePct * w, 0) / changeWeight;
+  const withChange = counted.filter((q) => Number.isFinite(q.changePct));
+  const weightedChange = withChange.length === 0 ? null : weightedMean(withChange, (q) => q.changePct);
   const leadChange = Number.isFinite(lead.changePct) ? lead.changePct : weightedChange;
   return {
-    price: marketsDisagree ? lead.price : weighted((q) => q.price),
+    price: marketsDisagree ? lead.price : weightedMean(counted, (q) => q.price),
     marketsDisagree,
     pickedBy,
     picked: marketsDisagree ? lead.label : null,
@@ -138,6 +144,6 @@ export function aggregate(quotes, reference = null) {
     high: lead.high,
     low: lead.low,
     changePct: marketsDisagree ? leadChange : weightedChange,
-    venues: ok.map((q) => ({ label: q.label, price: q.price, volUsd: q.volUsd })),
+    venues: counted.map((q) => ({ label: q.label, price: q.price, volUsd: q.volUsd })),
   };
 }
