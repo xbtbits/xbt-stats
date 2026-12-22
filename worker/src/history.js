@@ -22,6 +22,18 @@ const MINERS = 20; // DATUM miners kept per pool (the pie's rings)
 // Newest point older than this means the explorer's data is stale. Difficulty only
 // changes at retargets and pools have no times, so they are not checked.
 const STALE_AFTER = { hashrate: 3 * DAY, fees: DAY, blocksize: DAY, mempool: DAY };
+// mempool.guide can need 8 to 14 s for a long range it has not cached itself. Together with
+// the backup's 5 s this stays inside the page's 22 s (10 s, a 2 s pause, 10 s; site/js/api.js).
+const LONG_RANGES = new Set(['ytd', '1y', '5y', '10y', 'all']);
+const LONG_TIMEOUT_MS = 16_000;
+
+// True when the newest point is too old for its series (or there is none).
+export function isStale(series, points, nowSec) {
+  const maxAge = STALE_AFTER[series];
+  if (maxAge == null) return false;
+  const newest = points.at(-1)?.[0];
+  return newest == null || newest < nowSec - maxAge;
+}
 
 // Daily series (hashrate, difficulty) for 1d/7d: the points inside the window plus the
 // one just before it, so a line always shows. Difficulty is a step, so that earlier
@@ -41,37 +53,37 @@ export function statsInterval(nowSec) {
   return (STATS_SPANS.find(([, span]) => span >= days) ?? STATS_SPANS.at(-1))[0];
 }
 
-async function fetchSeries(fetchFn, base, series, range, nowSec) {
+async function fetchSeries(fetchFn, base, series, range, nowSec, opts) {
   switch (series) {
     case 'hashrate': {
-      const d = await fetchJson(fetchFn, `${base}/v1/mining/hashrate/${MINING[range]}`);
+      const d = await fetchJson(fetchFn, `${base}/v1/mining/hashrate/${MINING[range]}`, opts);
       return sliceDaily(d.hashrates.filter((p) => p.timestamp >= SWITCH_TIME)
         .map((p) => [num(p.timestamp, 'timestamp'), num(p.avgHashrate, 'avgHashrate')]), range, nowSec);
     }
     case 'difficulty': {
-      const d = await fetchJson(fetchFn, `${base}/v1/mining/hashrate/${MINING[range]}`);
+      const d = await fetchJson(fetchFn, `${base}/v1/mining/hashrate/${MINING[range]}`, opts);
       return sliceDaily(d.difficulty.filter((p) => p.height >= SWITCH_HEIGHT)
         .map((p) => [num(p.time, 'time'), num(p.difficulty, 'difficulty')]), range, nowSec, true);
     }
     case 'fees': {
-      const d = await fetchJson(fetchFn, `${base}/v1/mining/blocks/fees/${BLOCKS[range]}`);
+      const d = await fetchJson(fetchFn, `${base}/v1/mining/blocks/fees/${BLOCKS[range]}`, opts);
       return d.filter((p) => p.avgHeight >= SWITCH_HEIGHT)
         .map((p) => [num(p.timestamp, 'timestamp'), num(p.avgFees, 'avgFees')]);
     }
     case 'blocksize': {
-      const d = await fetchJson(fetchFn, `${base}/v1/mining/blocks/sizes-weights/${BLOCKS[range]}`);
+      const d = await fetchJson(fetchFn, `${base}/v1/mining/blocks/sizes-weights/${BLOCKS[range]}`, opts);
       return d.sizes.filter((p) => p.avgHeight >= SWITCH_HEIGHT)
         .map((p) => [num(p.timestamp, 'timestamp'), num(p.avgSize, 'avgSize')])
         .sort((a, b) => a[0] - b[0]);
     }
     case 'mempool': {
-      const d = await fetchJson(fetchFn, `${base}/v1/statistics/${STATS[range] ?? statsInterval(nowSec)}`);
+      const d = await fetchJson(fetchFn, `${base}/v1/statistics/${STATS[range] ?? statsInterval(nowSec)}`, opts);
       return d.filter((p) => p.added >= SWITCH_TIME)
         .map((p) => [num(p.added, 'added'), p.vsizes.reduce((sum, v) => sum + num(v, 'vsize'), 0)])
         .sort((a, b) => a[0] - b[0]);
     }
     case 'pools': {
-      const d = await fetchJson(fetchFn, `${base}/v1/mining/pools/${BLOCKS[range]}`);
+      const d = await fetchJson(fetchFn, `${base}/v1/mining/pools/${BLOCKS[range]}`, opts);
       // mempool.guide adds DATUM data: blocks whose template a miner built (minerBlockCount,
       // absent for pools with none) and the top miners. Other explorers have neither.
       const datum = d.pools.some((p) => p.minerBlockCount != null);
@@ -93,20 +105,20 @@ export async function chainHistory(fetchFn, series, range, nowSec = Math.floor(D
   if (!CHAIN_RANGES.includes(range)) throw new ValidationError(`bad range: ${range}`);
   // An explorer can answer with old data (a stale cache on its side), so a series whose
   // newest point is too old moves on to the next explorer; if all are old, the newest wins.
-  const maxAge = STALE_AFTER[series];
   let best = null;
   // YTD: the year's series, cut to points since Jan 1 UTC (pools have no times).
   const ytdStart = Date.UTC(new Date(nowSec * 1000).getUTCFullYear(), 0, 1) / 1000;
-  const fetchRange = async (base) => {
-    const points = await fetchSeries(fetchFn, base, series, range, nowSec);
+  const fetchRange = async (base, opts) => {
+    const points = await fetchSeries(fetchFn, base, series, range, nowSec, opts);
     return range === 'ytd' && series !== 'pools' ? points.filter((p) => p[0] >= ytdStart) : points;
   };
-  for (const explorer of EXPLORERS) {
+  for (const [i, explorer] of EXPLORERS.entries()) {
+    // Only the main explorer gets the longer wait.
+    const opts = i === 0 && LONG_RANGES.has(range) ? { timeoutMs: LONG_TIMEOUT_MS } : undefined;
     try {
-      const result = { source: explorer.name, points: await fetchRange(explorer.base) };
-      const newest = result.points.at(-1)?.[0];
-      if (maxAge == null || (newest != null && newest >= nowSec - maxAge)) return result;
-      if (!best || (newest ?? 0) > (best.points.at(-1)?.[0] ?? 0)) best = result;
+      const result = { source: explorer.name, points: await fetchRange(explorer.base, opts) };
+      if (!isStale(series, result.points, nowSec)) return result;
+      if (!best || (result.points.at(-1)?.[0] ?? 0) > (best.points.at(-1)?.[0] ?? 0)) best = result;
     } catch {
       // try the next explorer
     }
