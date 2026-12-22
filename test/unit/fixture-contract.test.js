@@ -25,7 +25,7 @@ test('snapshot.json has exactly the shape buildSnapshot produces', async () => {
       bid: 847.1, ask: 851.3, link: 'https://nonkyc.io/market/XBT_USDT', inPrice: true },
   ];
   await recordQuotes(db, qs);
-  await updatePriceSummary(db, qs, ts);
+  await updatePriceSummary(db, qs, ts, undefined, qs, null, { place: 18, ts });
   const fetchFn = fakeFetch({ ...explorerRoutes(PRIMARY, explorerRaw()), [`${BACKUP}/blocks/tip/height`]: 976572 });
   const built = await buildSnapshot({ fetchFn, db, nowMs });
   assert.deepEqual(shape(fixture), shape(built));

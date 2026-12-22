@@ -4,6 +4,7 @@ export const ALLOWED_ORIGINS = new Set([
   'https://api.nonkyc.io',
   'https://anonkyc.com', // public API v1 market data only
   'https://neoxa.exchange',
+  'https://truecap.net', // market cap rank only
   'https://lionthunderfingers.github.io', // B2B Node Census (node counts)
   'https://open.er-api.com', // exchange rates (world currencies card)
   'https://latest.currency-api.pages.dev', // exchange rates, backup

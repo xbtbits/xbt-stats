@@ -100,8 +100,9 @@ export function statsFromSeries(points, nowSec) {
 // all-time high and history start. The 24h window stats are replaced only when
 // `stats` is given (every 5th minute); otherwise the previous ones are kept.
 // `markets`: every fetched market (priced or display-only) for the markets list.
-// `reference`: the explorers' price, fetched every 5th minute (kept from before when not given).
-export async function updatePriceSummary(db, quotes, nowSec, stats, markets = quotes, reference = null) {
+// `reference`: the explorers' price, fetched every 5th minute (kept from before when not given). `rank`: the same,
+// XBT's place by market cap (rank.js).
+export async function updatePriceSummary(db, quotes, nowSec, stats, markets = quotes, reference = null, rank = null) {
   const prev = (await getJson(db, SUMMARY_KEY)) ?? { quotes: [], ath: null, historySince: null };
   const ok = quotes.filter((q) => q && q.ok);
   const byVenue = new Map(prev.quotes.map((q) => [q.venue, q]));
@@ -126,6 +127,7 @@ export async function updatePriceSummary(db, quotes, nowSec, stats, markets = qu
     quotes: [...byVenue.values()],
     markets: [...marketsByVenue.values()],
     reference: ref,
+    rank: rank ?? prev.rank ?? null,
     price24hAgo: prev.price24hAgo ?? null,
     high24h: prev.high24h ?? null,
     low24h: prev.low24h ?? null,

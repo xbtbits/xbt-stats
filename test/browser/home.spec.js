@@ -37,7 +37,7 @@ test('renders the dashboard from a snapshot', async ({ page }) => {
   await expect(page.locator('[data-k="difficulty.difficulty"]')).toHaveText('21.85 E');
   await expect(page.locator('[data-k="price.marketCap"]')).toHaveText('$17,137,114,039');
   await expect(page.locator('[data-k="halving.date"]')).toHaveText('Dec 18, 2027');
-  await expect(page.locator('[data-k="price.sources"]')).toHaveText('USD via NonKYC XBT/USDT, AnonKyc XBT/USDC');
+  await expect(page.locator('[data-k="price.sources"]')).toHaveText('USD via NonKYC XBT/USDT, AnonKyc XBT/USDC · rank via TrueCap');
   await expect(page.locator('#pools li')).toHaveCount(3);
   await expect(page.locator('#future-halvings tr')).toHaveCount(6);
   await expect(page.locator('#milestones tr')).toHaveCount(4);
@@ -126,7 +126,8 @@ test('the price panel shows the live price label, market cap, supply and six sta
   await expect(panel.locator('.price-stats dt')).toHaveText([
     /24h high/i, /24h low/i, /24h vol \(XBT\)/i, /24h vol \(USD\)/i, /ATH \(USD\)/i, /bits per USD/i,
   ]);
-  await expect(panel.locator('.market-size dt')).toHaveText([/market cap/i, /circulating supply/i]);
+  await expect(panel.locator('.market-size dt')).toHaveText([/rank/i, /market cap/i, /circulating supply/i]);
+  await expect(panel.locator('[data-k="price.rank"]')).toHaveText('#18');
   await expect(panel.locator('[data-k="chain.supplyWhole"]')).toHaveText('20,114,291 XBT');
   await expect(panel.locator('[data-k="price.high24h"]')).toHaveText('$930.00');
   await expect(panel.locator('[data-k="price.low24h"]')).toHaveText('$839.07');
@@ -165,6 +166,26 @@ test('market cap is green when the 24h price change is up, red when down, plain 
   }
 });
 
+test('without a rank its label, number and credit are gone, and nothing else moves', async ({ page }) => {
+  await page.clock.setFixedTime(FRESH);
+  for (const width of [1160, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const places = [];
+    for (const rank of [18, null]) {
+      await page.route('**/api/snapshot', (r) => r.fulfill({ json: { ...snapshot, price: { ...snapshot.price, rank } } }));
+      await page.goto('/');
+      await expect(page.locator('[data-k="price.marketCap"]')).toHaveText('$17,137,114,039');
+      await expect(page.locator('.market-rank')).toBeVisible({ visible: rank != null });
+      if (rank == null) await expect(page.locator('[data-k="price.sources"]')).not.toContainText('rank');
+      places.push(await page.evaluate(() => ['.hero-price', '[data-k="price.marketCap"]', '[data-k="chain.supplyWhole"]', '.price-stats'].map((q) => {
+        const b = document.querySelector(q).getBoundingClientRect();
+        return [Math.round(b.left), Math.round(b.top)];
+      })));
+    }
+    expect(places[1]).toEqual(places[0]);
+  }
+});
+
 test('market cap keeps the 24h color when another chart range is picked', async ({ page }) => {
   await marketsOff(page);
   await page.clock.setFixedTime(FRESH);
@@ -196,9 +217,9 @@ for (const [width, perRow] of [[1280, 6], [960, 6], [959, 3], [768, 3], [700, 3]
 }
 
 for (const width of [1280, 1024, 768, 700, 430, 390, 375]) {
-  test(`market cap and supply fit at ${width}px, beside the price from 700px up`, async ({ page }) => {
+  test(`rank, market cap and supply fit at ${width}px, beside the price from 700px up`, async ({ page }) => {
     // Ten times the December 2026 price, half as much again as the all-time high.
-    await page.route('**/api/snapshot', (r) => r.fulfill({ json: { ...snapshot, price: { ...snapshot.price, usd: 2499.99, marketCapUsd: 50_368_000_000 } } }));
+    await page.route('**/api/snapshot', (r) => r.fulfill({ json: { ...snapshot, price: { ...snapshot.price, usd: 2499.99, marketCapUsd: 50_368_000_000, rank: 18 } } }));
     await page.setViewportSize({ width, height: 900 });
     await page.clock.setFixedTime(FRESH);
     await page.goto('/');
@@ -207,17 +228,25 @@ for (const width of [1280, 1024, 768, 700, 430, 390, 375]) {
     const r = await page.evaluate(() => {
       const box = (q) => document.querySelector(q).getBoundingClientRect();
       const text = (q) => { const g = document.createRange(); g.selectNodeContents(document.querySelector(q)); return g.getBoundingClientRect(); };
-      return { panel: box('.price-panel'), price: text('.hero-price'), block: box('.market-size'), cap: text('[data-k="price.marketCap"]'), supply: text('[data-k="chain.supplyWhole"]'),
+      return { panel: box('.price-panel'), price: text('.hero-price'), label: text('#price-title'), rank: text('[data-k="price.rank"]'), rankLabel: text('.market-rank dt'), block: box('.market-size'), cap: text('[data-k="price.marketCap"]'), supply: text('[data-k="chain.supplyWhole"]'),
         overflow: document.querySelector('.price-top').scrollWidth - document.querySelector('.price-top').clientWidth };
     });
     expect(r.overflow).toBeLessThanOrEqual(0);
     expect(r.cap.right).toBeLessThan(r.supply.left - 6); // a visible gap
     expect(r.supply.right).toBeLessThan(r.panel.right - 10);
     expect(Math.abs(r.cap.top - r.supply.top)).toBeLessThan(2);
+    expect(r.rank.left).toBeGreaterThan(r.price.right + 6);
+    expect(r.rankLabel.left).toBeGreaterThan(r.label.right + 6);
+    expect(r.rank.right).toBeLessThan(r.panel.right - 10);
     if (width >= 700) {
+      expect(r.rank.right).toBeLessThan(r.cap.left - 6);
+      expect(Math.abs(r.rank.top - r.cap.top)).toBeLessThan(2);
       expect(r.block.top).toBeLessThan(r.price.bottom);
       expect(r.block.left).toBeGreaterThan(r.price.right);
-    } else expect(r.block.top).toBeGreaterThan(r.price.bottom);
+    } else {
+      expect(r.rank.bottom).toBeLessThan(r.block.top); // on the price's line, in the room to its right
+      expect(r.block.top).toBeGreaterThan(r.price.bottom);
+    }
   });
 }
 

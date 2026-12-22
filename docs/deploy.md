@@ -55,6 +55,8 @@ The price comes from the markets in `VENUES` in `worker/src/price.js` that are n
 
 When the markets are more than 10% apart, the one closest to the explorers' USD price (`/api/v1/prices` on mempool.guide, then mempool.kilombino.com) sets the price alone. The price job fetches it every 5th minute into `reference` in the `price:summary` kv row; it is ignored once older than 3 hours, and the busier market wins instead. The explorers don't say where their price comes from, and it tends to follow NonKYC, so treat it as a tiebreak, never as a market. Only markets with at least 1% of the combined 24-hour volume count here (`MIN_DISAGREE_SHARE` in `worker/src/price.js`); a smaller one can't trigger the notice or set the price, and is left out of the headline price while it is more than 10% (`MAX_SPREAD`) off. The stored chart history still averages every market.
 
+The market cap rank comes from TrueCap (`https://truecap.net/api/xbt`, field `rank`; `worker/src/rank.js`). The price job fetches it every 5th minute into `rank` in the `price:summary` row, so it costs no extra D1 writes. If TrueCap is down the price carries on, and the dashboard hides the rank once it is an hour old.
+
 History: Neoxa's feed froze at $199 on 2026-12-01 while NonKYC renamed its pair from `BTCB2_USDT` to `XBT_USDT` (same coin), so the site showed a flat $199 until 2026-12-04. Neoxa was removed and the frozen hours were refilled from NonKYC's hourly closes. If a pair is renamed again, check the exchange's asset page names the BLAKE2b chain before switching.
 
 ## Market lines on the price chart (MARKETS button)

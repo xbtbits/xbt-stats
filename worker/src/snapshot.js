@@ -1,5 +1,6 @@
 import { fetchChain, crossCheckTip, tipsDisagree, buildChainSections } from './explorer.js';
 import { aggregate, freshReference } from './price.js';
+import { freshRank } from './rank.js';
 import { getPriceSummary, getJson, putJson, recordHealth } from './store.js';
 import { COIN } from './calc.js';
 
@@ -43,6 +44,7 @@ export async function buildPrice(db, nowMs, supplySats) {
     picked: agg.picked,
     pickedBy: agg.pickedBy,
     reference: agg.reference,
+    rank: freshRank(summary.rank, nowSec), // place by market cap, or null
     updatedAt: Math.max(...use.map((q) => q.ts)) * 1000,
     historySince: summary.historySince != null ? summary.historySince * 1000 : null,
   };

@@ -19,8 +19,10 @@ const TEXT = {
   'price.sources': (s) => {
     if (!s.price) return 'No price recorded yet';
     const withPrices = s.flags?.marketsDisagree;
-    return `USD via ${s.price.venues.map((v) => (withPrices ? `${v.label} (${f.fmtUsd(v.price)})` : v.label)).join(', ')}`;
+    const venues = s.price.venues.map((v) => (withPrices ? `${v.label} (${f.fmtUsd(v.price)})` : v.label)).join(', ');
+    return `USD via ${venues}${s.price.rank ? ' · rank via TrueCap' : ''}`;
   },
+  'price.rank': (s) => (s.price?.rank ? `#${f.fmtInt(s.price.rank)}` : '—'),
   'chain.height': (s) => f.fmtInt(s.chain?.height),
   'chain.avgBlockTime': (s) => f.fmtClock(s.chain?.avgBlockSeconds),
   'chain.supply': (s) => f.fmtXbt(s.chain?.supplySats),
@@ -84,8 +86,10 @@ function renderChangeLine(s) {
 }
 
 // Market cap beside the price: green or red with the 24h price change, whatever range the
-// chart shows. The LED bar under the supply is the share of 21M issued so far.
+// chart shows. The LED bar under the supply is the share of 21M issued so far. The rank is
+// left out when there is no recent one.
 function renderMarketSize(s) {
+  document.querySelector('.market-rank').hidden = !s.price?.rank;
   document.querySelector('[data-k="price.marketCap"]').dataset.dir = f.change(s.price?.changePct24h).dir;
   setLeds(document.getElementById('supply-leds'), [{ pct: s.chain?.percentIssued }]);
 }

@@ -129,10 +129,14 @@ h2 { font-family: var(--cyber); font-size: 0.6875rem; font-weight: 400; letter-s
 .price-label { color: var(--ink-faint); font-size: 0.625rem; letter-spacing: 0.08em; } /* same colour as every other card title */
 .price-main .hero-price { margin: 0.1rem 0 0.25rem; }
 .change-line { font-size: 0.875rem; margin: 0; }
-/* Market cap and supply: beside the price from 700px up, a line of their own under it on phones */
-.market-size { display: grid; grid-template-columns: auto auto; align-self: center; margin: 0; }
+/* Rank, market cap and supply: beside the price from 700px up. On phones market cap and supply
+   get a line of their own under the price, and the rank sits to the right of the price. */
+.market-size { display: grid; grid-auto-flow: column; align-self: center; margin: 0; }
 .market-size div { padding: 4px 1.5rem; text-align: center; }
 .market-size div + div { border-left: 1px solid var(--edge); padding-right: 1rem; }
+.market-size .market-rank[hidden] { display: none; }
+.market-size .market-rank[hidden] + div { border-left: 0; }
+.market-size .market-rank dd { color: var(--gold); min-width: 2.7em; } /* room for "#18" from the first paint */
 .market-size dt { white-space: nowrap; }
 .market-size dd { margin: 0.4rem 0 0; font-size: 1.125rem; color: var(--ink); white-space: nowrap; }
 .market-size dd[data-dir="up"] { color: var(--up); }
@@ -140,9 +144,10 @@ h2 { font-family: var(--cyber); font-size: 0.6875rem; font-weight: 400; letter-s
 .market-size .leds { margin-top: 7px; justify-content: center; }
 @media (min-width: 700px) {
   .price-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; } /* a grid never wraps: nothing moves when the numbers arrive */
+  .market-size div:not(.market-rank) dd { min-width: 12.6em; } /* room for the numbers from the first paint */
   .price-stats { grid-column: 1 / -1; }
 }
-@media (min-width: 700px) and (max-width: 899px) { .market-size dd { font-size: clamp(0.8125rem, 1.9vw, 1.0625rem); } .market-size div, .market-size div + div { padding-inline: 0.7rem; } }
+@media (min-width: 700px) and (max-width: 899px) { .market-size dd { font-size: clamp(0.8125rem, 1.9vw, 1.0625rem); } .market-size dt { font-size: 0.6rem; } .market-size div, .market-size div + div { padding-inline: 0.4rem; } .market-size .market-rank { padding-left: 0; } .market-size div:not(.market-rank) dd { min-width: 11.4em; } }
 .price-stats, .chart-stats { display: flex; flex-wrap: wrap; align-items: center; row-gap: 0.9rem; margin: 0; min-width: 0; flex: 1 1 auto; }
 .price-stats div, .chart-stats div { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; padding: 0 1.1rem; border-left: 1px solid var(--edge); }
 .price-stats div:first-child, .chart-stats div:first-child { border-left: 0; }
@@ -296,10 +301,14 @@ td.num.left { text-align: left; }
 @media (max-width: 699px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
   .market-size { flex: 1 0 100%; padding: 0.7rem 0; border-block: 1px solid var(--edge); }
-  .market-size div { padding: 0 6px 0 0; }
+  .market-size div, .market-size .market-rank + div { padding: 0 6px 0 0; border-left: 0; }
   .market-size div + div { padding: 0 0 0 6px; }
   .market-size dt { font-size: 0.6rem; }
   .market-size dd { font-size: clamp(0.7rem, 3.2vw, 0.875rem); letter-spacing: 0; margin-top: 0.3rem; }
+  .price-top { position: relative; }
+  .market-size .market-rank { position: absolute; top: 16px; right: 16px; padding: 0; text-align: right; }
+  .market-size .market-rank dt { font-size: 0.65rem; }
+  .market-size .market-rank dd { font-size: 1.5rem; line-height: 1.2; }
   .price-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem 1rem; }
   .price-stats div, .chart-stats div, .chart-stats div:first-child { padding: 0; border-left: 0; }
   .price-stats dd, .chart-stats dd, .chart-stats dt { white-space: normal; overflow-wrap: anywhere; }
