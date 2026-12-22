@@ -58,6 +58,29 @@ test('the explorers\' price can confirm the busier market', () => {
   assert.equal(agg.price, 220);
 });
 
+test('a market with under 1% of the volume cannot trip "markets disagree", but stays in the average', () => {
+  // 2026-12-22: AnonKyc had 0.2% of the volume and was often more than 10% away.
+  const tiny = other({ venue: 'test:tiny', label: 'Tiny', price: 293, volUsd: 1400, changePct: null });
+  const agg = aggregate([busy(), tiny], { usd: 290, ts: 0, source: 'mempool.guide' });
+  assert.equal(agg.marketsDisagree, false);
+  assert.deepEqual([agg.pickedBy, agg.picked], [null, null]);
+  close(agg.price, (220 * 700000 + 293 * 1400) / 701400);
+  assert.deepEqual(agg.venues.map((v) => v.label), ['Busy', 'Tiny']);
+});
+
+test('exactly 1% of the volume is enough to disagree', () => {
+  const at = (volUsd) => aggregate([other({ price: 220, volUsd: 990000 }), other({ label: 'Edge', price: 293, volUsd })]).marketsDisagree;
+  assert.equal(at(10000), true);
+  assert.equal(at(9999), false);
+});
+
+test('when bigger markets disagree, a market with under 1% of the volume cannot be picked', () => {
+  const tiny = other({ venue: 'test:tiny', label: 'Tiny', price: 290, volUsd: 1400 });
+  const agg = aggregate([busy(), other({ label: 'Second', price: 260, volUsd: 300000 }), tiny], { usd: 290, ts: 0, source: 'x' });
+  assert.equal(agg.marketsDisagree, true);
+  assert.equal(agg.picked, 'Second');
+});
+
 test('without the explorers\' price, disagreeing markets fall back to the busiest', () => {
   const agg = aggregate([thin(), busy()]);
   assert.equal(agg.pickedBy, 'volume');
@@ -109,7 +132,7 @@ test('when NonKYC fails, AnonKyc alone carries the price and the 24h change is u
 });
 
 test('when the busier market has no 24h change and markets disagree, the change falls back', () => {
-  const agg = aggregate([other({ changePct: null, volUsd: 900000 }), other({ venue: 'test:C', label: 'Test C', price: 1000, volUsd: 10, changePct: 2 })]);
+  const agg = aggregate([other({ changePct: null, volUsd: 900000 }), other({ venue: 'test:C', label: 'Test C', price: 1000, volUsd: 90000, changePct: 2 })]);
   assert.equal(agg.marketsDisagree, true);
   assert.equal(agg.price, 858);
   assert.equal(agg.changePct, 2);

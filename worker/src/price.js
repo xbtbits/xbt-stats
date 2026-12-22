@@ -96,19 +96,25 @@ export async function fetchReference(fetchFn, explorers = EXPLORERS) {
 
 export const freshReference = (ref, nowSec) => (ref && nowSec - ref.ts <= REFERENCE_MAX_AGE ? ref : null);
 
+// A market with less than this share of the 24h volume still counts in the average, but
+// can't trip "markets disagree" or be picked to set the price: a few trades aren't a second opinion.
+export const MIN_DISAGREE_SHARE = 0.01;
+
 export function aggregate(quotes, reference = null) {
   const ok = quotes.filter((q) => q && q.ok && q.inPrice !== false);
   if (ok.length === 0) return null;
-  const prices = ok.map((q) => q.price);
+  const volUsd = ok.reduce((s, q) => s + q.volUsd, 0);
+  const sizable = ok.filter((q) => q.volUsd >= volUsd * MIN_DISAGREE_SHARE);
+  const prices = sizable.map((q) => q.price);
   const min = Math.min(...prices);
   const max = Math.max(...prices);
   const top = ok.reduce((a, b) => (b.volUsd > a.volUsd ? b : a));
-  const marketsDisagree = ok.length > 1 && (max - min) / min > 0.10;
+  const marketsDisagree = (max - min) / min > 0.10;
   // When markets disagree, one market sets the price: the one closest to the explorers'
   // reference price, or without a reference the busiest one.
   const pickedBy = !marketsDisagree ? null : reference ? 'reference' : 'volume';
   const lead = pickedBy === 'reference'
-    ? ok.reduce((a, b) => (Math.abs(b.price - reference.usd) < Math.abs(a.price - reference.usd) ? b : a))
+    ? sizable.reduce((a, b) => (Math.abs(b.price - reference.usd) < Math.abs(a.price - reference.usd) ? b : a))
     : top;
   const weights = ok.map((q) => Math.max(q.volUsd, 1));
   const totalWeight = weights.reduce((a, b) => a + b, 0);
@@ -128,7 +134,7 @@ export function aggregate(quotes, reference = null) {
     picked: marketsDisagree ? lead.label : null,
     reference: reference ? { usd: reference.usd, source: reference.source ?? null, at: reference.ts * 1000 } : null,
     volBase: ok.reduce((s, q) => s + q.volBase, 0),
-    volUsd: ok.reduce((s, q) => s + q.volUsd, 0),
+    volUsd,
     high: lead.high,
     low: lead.low,
     changePct: marketsDisagree ? leadChange : weightedChange,
