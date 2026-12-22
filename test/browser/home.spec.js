@@ -173,3 +173,21 @@ test('the change under the price follows the selected chart range', async ({ pag
   await expect(change).toHaveText('−20.95 (−2.40%)');
   await expect(period).toHaveText('24H');
 });
+
+test('the Mining card estimates when the first locked reward matures', async ({ page }) => {
+  await page.clock.setFixedTime(FRESH);
+  await page.goto('/');
+  const row = page.locator('section[aria-labelledby="h-mining"] .row', { has: page.locator('[data-k="fork.maturity"]') });
+  await expect(row.locator('dt')).toHaveText('First 180-day maturity (est.)');
+  await expect(row.locator('dd')).toHaveText('Feb 22, 2027'); // the same date as on the Nodes page
+  await expect(row.locator('dd')).toHaveAttribute('title', /block 973,440 can be spent from block 999,360/);
+});
+
+test('without the node census the maturity date is a dash and the rest of the dashboard works', async ({ page }) => {
+  await page.route('**/api/nodes', (r) => r.fulfill({ status: 404, json: { error: 'not found' } }));
+  await page.clock.setFixedTime(FRESH);
+  await page.goto('/');
+  await expect(page.locator('[data-k="mining.subsidy"]')).not.toHaveText('—');
+  await expect(page.locator('[data-k="fork.maturity"]')).toHaveText('—');
+  await expect(page.locator('#notice-offline')).toBeHidden();
+});

@@ -1,8 +1,9 @@
-import { getSnapshot } from './api.js';
+import { getNodes, getSnapshot } from './api.js';
 import * as f from './format.js';
 import { el, setText, setChange, notice } from './dom.js';
 import { ledBar } from './leds.js';
 import { mountRangeChart } from './chart-common.js';
+import { renderMaturity } from './maturity.js';
 import { sourceStatus } from './status.js';
 
 const TEXT = {
@@ -143,12 +144,14 @@ function renderClock(s, now) {
 }
 
 let snapshot = null;
+let softFork = null; // the coinbase lock rule, from the node census
 let offline = false;
 
 async function refresh() {
   try {
     snapshot = await getSnapshot();
     render(snapshot);
+    if (softFork) renderMaturity(softFork, snapshot.chain);
     offline = false;
     notice('offline', false, '');
   } catch {
@@ -156,6 +159,15 @@ async function refresh() {
     notice('offline', true, 'Can’t reach the server right now. Showing the last data received.');
   }
   if (snapshot) renderClock(snapshot, Date.now());
+}
+
+// The census updates hourly, and only its lock rule is used here. Without it the maturity
+// date keeps its last value (or the dash); nothing else on the page depends on it.
+async function refreshLock() {
+  try {
+    softFork = (await getNodes()).softFork;
+    renderMaturity(softFork, snapshot?.chain);
+  } catch { /* tried again at the next refresh */ }
 }
 
 document.getElementById('price-chart').addEventListener('rangeloaded', (e) => {
@@ -184,6 +196,8 @@ mountRangeChart(document.getElementById('price-chart'), {
 });
 
 refresh();
+refreshLock();
 setInterval(() => { if (!document.hidden) refresh(); }, 30_000);
+setInterval(() => { if (!document.hidden) refreshLock(); }, 10 * 60_000);
 setInterval(() => { if (snapshot) renderClock(snapshot, Date.now()); }, 1_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

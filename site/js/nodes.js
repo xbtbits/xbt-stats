@@ -4,8 +4,9 @@ import * as f from './format.js';
 import { el, setText, notice, showTop } from './dom.js';
 import { ledBar, setLeds } from './leds.js';
 import { lineChart } from './chart-common.js';
+import { renderMaturity } from './maturity.js';
 import { summarize } from './summary.js';
-import { sliceHistory, windowProgress, windowEnd, firstMaturity, syncShares, shareOf, NODE_RANGES } from './nodes-calc.js';
+import { sliceHistory, windowProgress, windowEnd, syncShares, shareOf, NODE_RANGES } from './nodes-calc.js';
 
 const GREEN = '#6cc04a';
 const KNOWN = 'rgba(250, 250, 250, 0.6)';
@@ -39,16 +40,6 @@ function renderSync(sync) {
     `Sync status: ${shares.map((s) => `${f.fmtInt(s.count)} ${s.label.toLowerCase()}`).join(', ')}`);
 }
 
-function renderMaturity(sf) {
-  const m = firstMaturity(sf.name, sf.startHeight, chain);
-  const value = document.querySelector('[data-k="fork.maturity"]');
-  value.closest('.row').hidden = !m; // a rule with no length in days has no date to show
-  if (!m) return;
-  value.previousElementSibling.textContent = `First ${m.days}-day maturity${m.reached ? '' : ' (est.)'}`;
-  setText('fork.maturity', m.reached ? 'Reached' : f.fmtDate(m.eta));
-  value.title = `The reward from block ${f.fmtInt(sf.startHeight)} can be spent from block ${f.fmtInt(m.height)}. Each later reward unlocks ${f.fmtInt(m.height - sf.startHeight)} blocks after its own block.`;
-}
-
 function renderFork(n) {
   const sf = n.softFork;
   setText('fork.rule', sf.short ?? sf.name ?? '—');
@@ -65,7 +56,7 @@ function renderFork(n) {
   }
   setText('fork.progress', pctText(p.pct));
   setText('fork.remaining', p.complete ? 'Complete' : f.fmtInt(p.remaining));
-  renderMaturity(sf);
+  renderMaturity(sf, chain);
   const bar = document.getElementById('fork-progress');
   setLeds(bar, [{ pct: p.pct ?? 0 }]);
   if (p.pct == null) bar.removeAttribute('aria-valuenow');
